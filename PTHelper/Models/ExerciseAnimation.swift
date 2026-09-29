@@ -46,10 +46,12 @@ struct ExerciseAnimation: Decodable {
         }
     }
 
-    /// Scenery drawn behind the figure: walls, chairs, steps, bands, straps, towels.
+    /// Scenery with optional placement between the far and near legs.
     struct Prop: Decodable {
         enum Kind: String, Decodable { case line, circle, rect }
         enum Style: String, Decodable { case prop, band, strap, towel }
+        enum Layer: String, Decodable { case background, betweenLegs }
+        let layer: Layer?
         let type: Kind
         let style: Style?
         let points: [Anchor]?
@@ -79,11 +81,15 @@ struct ExerciseAnimation: Decodable {
     let farSide: Side
     /// Optional layering override for an arm reaching across the torso; its color stays unchanged.
     let foregroundArm: Side?
+    /// Place both arms over the torso, preserving the far arm underneath the near arm.
+    let armsInFront: Bool
+    /// Feet are visible only in exercises that demonstrate ankle/toe movement.
+    let showsFeet: Bool
     let frames: [Pose]
     let props: [Prop]
     let glows: [Glow]
     let trails: [Trail]
-    /// Draws a small nose so head turns read (neck exercises).
+    /// Draws face-direction markers so head turns read (neck exercises).
     let showsFace: Bool
     /// When set, the view frames just these joints (a close-up), e.g. the foot for ankle exercises.
     let focus: [String]
@@ -99,7 +105,7 @@ struct ExerciseAnimation: Decodable {
                          "lHip", "rHip", "lKnee", "rKnee", "lAnkle", "rAnkle"]
 
     private enum CodingKeys: String, CodingKey {
-        case name, fps, farSide, foregroundArm, frames, props, glows, trails, face, focus, figureStyle, cues
+        case name, fps, farSide, foregroundArm, armsInFront, showsFeet, frames, props, glows, trails, face, focus, figureStyle, cues
     }
 
     init(from decoder: Decoder) throws {
@@ -108,6 +114,8 @@ struct ExerciseAnimation: Decodable {
         fps = try container.decode(Double.self, forKey: .fps)
         farSide = try container.decodeIfPresent(Side.self, forKey: .farSide) ?? .left
         foregroundArm = try container.decodeIfPresent(Side.self, forKey: .foregroundArm)
+        armsInFront = try container.decodeIfPresent(Bool.self, forKey: .armsInFront) ?? false
+        showsFeet = try container.decodeIfPresent(Bool.self, forKey: .showsFeet) ?? false
         let raw = try container.decode([[String: [Double]]].self, forKey: .frames)
         frames = raw.map { frame in frame.mapValues { CGPoint(x: $0[0], y: $0[1]) } }
         props = try container.decodeIfPresent([Prop].self, forKey: .props) ?? []

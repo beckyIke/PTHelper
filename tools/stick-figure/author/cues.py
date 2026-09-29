@@ -37,7 +37,7 @@ MOVEMENT_CUES = {
     'Bird Dog': {'rest': 'Hands and knees · back flat', 'rest>a': 'Right arm + left leg',
                  'a': 'Hold a straight line · 2 sec', 'a>rest': 'Return with control',
                  'rest>b': 'Left arm + right leg', 'b': 'Hold a straight line · 2 sec', 'b>rest': 'Return with control'},
-    'Pelvic Tilts': {'rest': 'Release gently', 'rest>tilt': 'Tighten your abdominals', 'tilt': 'Flatten lower back · hold'},
+    'Pelvic Tilts': {'rest': 'Release gently', 'rest>tilt': 'Tighten your abdominals', 'tilt': 'Lift hips slightly · hold'},
     'Plank': {'knees': 'Set elbows under shoulders', 'knees>full': 'Lift onto forearms and toes',
                'full': 'Hold straight · breathe', 'full>knees': 'Lower knees with control'},
     'Supine Marching': {'rest': 'Keep your lower back still', 'r': 'Lift right foot a little',

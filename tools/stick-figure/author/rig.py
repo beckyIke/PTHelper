@@ -103,7 +103,7 @@ def root_transform(c):
     return R, (g('x'), g('y'), g('z'))
 
 
-def forward_kinematics(pose):
+def forward_kinematics(pose, arm_length=0.29):
     R0, t = root_transform(pose.get('root', {}))
     acc, pos = {'root': R0}, {'root': t}
     for bone, parent, rest, joint in BONES:
@@ -111,8 +111,12 @@ def forward_kinematics(pose):
         if joint:
             R = mm(R, local_rotation(joint, pose.get(joint, {})))
         acc[bone] = R
+        if bone.endswith(('Elbow', 'Hand')):
+            rest = mul(rest, arm_length / LENGTH[bone])
         pos[bone] = add(pos[parent], mv(R, rest))
-    # A small lower-back contour makes pelvic tilts legible without exaggerating whole-body motion.
+    for side, x in [('l', 0.052), ('r', -0.052)]:
+        pos[side + 'Eye'] = add(pos['head'], mv(acc['head'], (x, 0.025, 0.087)))
+    # Optional lower-back contour, kept neutral for a straight torso.
     pos['lumbar'] = add(lerp(pos['root'], pos['chest'], 0.35),
                         mv(R0, (0, 0, pose.get('spine', {}).get('arch', 0))))
     return pos, acc
@@ -172,7 +176,7 @@ def blend(a, b, w):
 
 # ---------------------------------------------------------------- IK
 
-def two_bone(a, mid_hint, target, l1, l2, fallback=(0, 0, 1)):
+def two_bone(a, mid_hint, target, l1, l2, fallback=(0, 0, 1), enforce_bend=False):
     d_vec = sub(target, a)
     d = min(max(norm(d_vec), abs(l1 - l2) + 1e-4), l1 + l2 - 1e-4)
     direction = unit(d_vec)
@@ -180,8 +184,13 @@ def two_bone(a, mid_hint, target, l1, l2, fallback=(0, 0, 1)):
     h = math.sqrt(max(l1 * l1 - along * along, 0))
     pole = sub(mid_hint, a)
     pole = sub(pole, mul(direction, dot(pole, direction)))
+    fallback_pole = sub(fallback, mul(direction, dot(fallback, direction)))
     if norm(pole) < 0.02:   # limb started straight: bend knees forward / elbows back by default
-        pole = sub(fallback, mul(direction, dot(fallback, direction)))
+        pole = fallback_pole
+    elif enforce_bend and norm(fallback_pole) > 1e-9 and dot(pole, fallback_pole) < 0:
+        # IK targets can carry the hint across the straight hip–ankle line. Keep the
+        # bend on its anatomical side instead of letting the knee snap backward.
+        pole = mul(pole, -1)
     pole = unit(pole)
     return add(add(a, mul(direction, along)), mul(pole, h)), add(a, mul(direction, d))
 
@@ -211,7 +220,8 @@ def ease(w):
 class Exercise:
     def __init__(self, name, poses, timeline, camera=(90, 0), contacts=(), pins=(), props=(), glows=(),
                  face=False, trails=(), fps=30, flat_feet=(), focus=(), linear=False, far=None,
-                 figure_style='fitness', cues=None, joined_feet=(), root_height=None, foreground_arm=None):
+                 figure_style='fitness', cues=None, joined_feet=(), root_height=None, foreground_arm=None, arms_in_front=False,
+                 shows_feet=False, arm_length=0.29, ik_poles=None, forward_knees=False):
         self.name, self.poses, self.timeline = name, poses, timeline
         self.camera, self.contacts, self.pins = camera, contacts, pins
         self.props, self.glows, self.face, self.trails, self.fps = props, glows, face, trails, fps
@@ -221,6 +231,11 @@ class Exercise:
         self.far = far               # force which side is drawn as the far side ('l' or 'r')
         self.figure_style = figure_style
         self.foreground_arm = foreground_arm  # keep a cross-body arm visible without changing its side's shade
+        self.arms_in_front = arms_in_front  # both arms over torso, far arm under near arm
+        self.shows_feet = shows_feet
+        self.arm_length = arm_length
+        self.forward_knees = forward_knees
+        self.ik_poles = ik_poles or {}  # explicit world-space bend direction for an exercise
         self.cues = cues or {}        # pose/transition name → short movement instruction
         self.joined_feet = joined_feet  # clamshell: keep toe/heel orientation together as the knee opens
         self.root_height = root_height  # optional root components → height, applied after pose blending
@@ -229,7 +244,7 @@ class Exercise:
     def _solve(self, pose, base):
         if self.root_height is not None:
             pose = merge(pose, {'root': {'y': self.root_height(pose.get('root', {}))}})
-        pos, acc = forward_kinematics(pose)
+        pos, acc = forward_kinematics(pose, self.arm_length)
         forward = mv(acc['root'], (0, 0, 1))
         pos = {k: add(v, (0, self.ground, 0)) for k, v in pos.items()}
         if self.pins and base is not None:
@@ -245,7 +260,12 @@ class Exercise:
             foot_joints = [end[0] + j for j in ('Ball', 'Toe', 'Heel')] if 'Ankle' in end else []
             foot = [sub(pos[j], pos[end]) for j in foot_joints]
             fallback = forward if 'Ankle' in end else mul(forward, -1)
-            pos[middle], pos[end] = two_bone(pos[upper], pos[middle], goal, LENGTH[middle], LENGTH[end], fallback)
+            fallback = self.ik_poles.get(end, fallback)
+            # An explicit pole also supplies the hint; it must not inherit a reversed FK elbow.
+            hint = add(pos[upper], fallback) if end in self.ik_poles else pos[middle]
+            l1, l2 = (self.arm_length, self.arm_length) if 'Hand' in end else (LENGTH[middle], LENGTH[end])
+            pos[middle], pos[end] = two_bone(pos[upper], hint, goal, l1, l2, fallback,
+                                              enforce_bend=(self.forward_knees and 'Ankle' in end) or end in self.ik_poles)
             for j, offset in zip(foot_joints, foot):
                 pos[j] = add(pos[end], offset)
         for side in self.flat_feet:
@@ -328,7 +348,8 @@ class Exercise:
         return (x, y), depth
 
     def export(self, path, span=2.4):
-        frames2d = [{j: self.project(f[j])[0] for j in EXPORT} for f in self.frames3d]
+        joints = EXPORT + (['lEye', 'rEye'] if self.face else [])
+        frames2d = [{j: self.project(f[j])[0] for j in joints} for f in self.frames3d]
         # Far side = the side whose limbs sit farther from the camera on average.
         depth = {s: sum(self.project(f[s + j])[1] for f in self.frames3d for j in ('Hip', 'Knee', 'Ankle', 'Shoulder', 'Elbow', 'Hand'))
                  for s in 'lr'}
@@ -367,6 +388,8 @@ class Exercise:
         if self.trails: data['trails'] = [dict(t) for t in self.trails]
         if self.figure_style: data['figureStyle'] = self.figure_style
         if self.foreground_arm: data['foregroundArm'] = self.foreground_arm
+        if self.arms_in_front: data['armsInFront'] = True
+        if self.shows_feet: data['showsFeet'] = True
         if self.cues:
             cues, frame = [], 0
             for step, seconds in self.timeline:

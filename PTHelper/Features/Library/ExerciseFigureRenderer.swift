@@ -74,8 +74,7 @@ struct ExerciseFigureRenderer {
             stroke(keys.compactMap(p), color, width)
         }
 
-        // Props
-        for prop in animation.props {
+        func drawProp(_ prop: ExerciseAnimation.Prop, in context: inout GraphicsContext) {
             let color: Color = switch prop.style ?? .prop {
             case .band: bandColor
             case .strap: .primary.opacity(0.45)
@@ -85,24 +84,45 @@ struct ExerciseFigureRenderer {
             switch prop.type {
             case .line:
                 let points = (prop.points ?? []).compactMap { $0.resolve(in: pose) }.map(map)
-                stroke(points, color, (prop.width ?? 0.02) * scale)
+                var path = Path()
+                if let first = points.first {
+                    path.move(to: first)
+                    points.dropFirst().forEach { path.addLine(to: $0) }
+                }
+                context.stroke(path, with: .color(color), style: StrokeStyle(
+                    lineWidth: (prop.width ?? 0.02) * scale, lineCap: .round, lineJoin: .round))
             case .circle:
                 if let c = prop.center?.resolve(in: pose), let r = prop.radius {
                     let center = map(c), radius = r * scale
-                    canvas.fill(Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)),
-                                with: .color(color))
+                    let circle = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
+                                                       width: radius * 2, height: radius * 2))
+                    if prop.layer == .betweenLegs {
+                        // The towel occludes the far leg instead of tinting it through a translucent fill.
+                        context.fill(circle, with: .color(Self.fitnessBackground))
+                    }
+                    context.fill(circle, with: .color(color))
                 }
             case .rect:
                 if let r = prop.rect, r.count == 4 {
                     let topLeft = map(CGPoint(x: r[0], y: r[1] + r[3]))
                     let rect = CGRect(x: topLeft.x, y: topLeft.y, width: r[2] * scale, height: r[3] * scale)
-                    canvas.fill(Path(roundedRect: rect, cornerRadius: (prop.corner ?? 0.015) * scale), with: .color(color))
+                    context.fill(Path(roundedRect: rect, cornerRadius: (prop.corner ?? 0.015) * scale), with: .color(color))
                 }
             }
         }
 
-        // Ground the visible stick figure, not the hidden heel/toe geometry.
-        let points = ExerciseAnimation.joints.compactMap(p)
+        for prop in animation.props where prop.layer != .betweenLegs {
+            drawProp(prop, in: &canvas)
+        }
+        func drawBetweenLegs(_ context: inout GraphicsContext) {
+            for prop in animation.props where prop.layer == .betweenLegs {
+                drawProp(prop, in: &context)
+            }
+        }
+
+        // Include foot contact points only when the exercise displays feet.
+        let footJoints = animation.showsFeet ? ["lHeel", "rHeel", "lBall", "rBall", "lToe", "rToe"] : []
+        let points = (ExerciseAnimation.joints + footJoints).compactMap(p)
         if let groundY = points.map(\.y).max() {
             let grounded = points.filter { $0.y > groundY - limb * 1.5 }
             let minX = grounded.map(\.x).min() ?? 0, maxX = grounded.map(\.x).max() ?? 0
@@ -150,7 +170,7 @@ struct ExerciseFigureRenderer {
         }
 
         if fitness {
-            drawFitness(pose, atFrame: position, in: &canvas, size: size, scale: scale, map: map)
+            drawFitness(pose, atFrame: position, in: &canvas, size: size, scale: scale, map: map, drawBetweenLegs: drawBetweenLegs)
             return
         }
 
@@ -158,6 +178,10 @@ struct ExerciseFigureRenderer {
         let f = animation.farSide.rawValue, n = animation.farSide.opposite.rawValue
         stroke(["\(f)Hip", "\(f)Knee", "\(f)Ankle"], far, limb)
         stroke(["\(f)Shoulder", "\(f)Elbow", "\(f)Hand"], far, limb)
+        if animation.showsFeet {
+            stroke(["\(f)Ankle", "\(f)Heel", "\(f)Ball", "\(f)Toe"], far, limb * 0.6)
+        }
+        drawBetweenLegs(&canvas)
 
         if let lHip = p("lHip"), let rHip = p("rHip"), let lSh = p("lShoulder"), let rSh = p("rShoulder") {
             stroke([midpoint(lHip, rHip), midpoint(lSh, rSh)], near, Self.torsoWidth * scale)
@@ -170,6 +194,9 @@ struct ExerciseFigureRenderer {
         let limbColor = near.mix(with: .black, by: 0.16)
         stroke(["\(n)Hip", "\(n)Knee", "\(n)Ankle"], limbColor, limb)
         stroke(["\(n)Shoulder", "\(n)Elbow", "\(n)Hand"], limbColor, limb)
+        if animation.showsFeet {
+            stroke(["\(n)Ankle", "\(n)Heel", "\(n)Ball", "\(n)Toe"], limbColor, limb * 0.6)
+        }
 
         // Head just beyond the neck, along the neck → head direction.
         if let neck = p("neck"), let head = p("head") {
@@ -197,7 +224,8 @@ struct ExerciseFigureRenderer {
     /// A compact activity glyph with a tapered torso, rounded limbs and quiet joint cues.
     private func drawFitness(_ pose: ExerciseAnimation.Pose, atFrame position: Double,
                              in canvas: inout GraphicsContext, size: CGSize, scale: CGFloat,
-                             map: (CGPoint) -> CGPoint) {
+                             map: (CGPoint) -> CGPoint,
+                             drawBetweenLegs: (inout GraphicsContext) -> Void) {
         func p(_ key: String) -> CGPoint? { pose[key].map(map) }
         func path(_ keys: [String]) -> Path {
             let points = keys.compactMap(p)
@@ -236,10 +264,15 @@ struct ExerciseFigureRenderer {
             canvas.fill(dot, with: .color(color.mix(with: Self.fitnessBackground, by: 0.18)))
         }
         func leg(_ side: String, color: Color) {
-            // Traditional stick-figure legs end with a rounded cap at the ankle.
+            // Most figures end at the ankle; foot exercises retain the moving foot and toes.
             stroke(["\(side)Hip", "\(side)Knee", "\(side)Ankle"], color: color, width: Self.fitnessLegWidth)
             joint("\(side)Knee", color: color)
             joint("\(side)Ankle", color: color, radius: 0.005)
+            if animation.showsFeet {
+                stroke(["\(side)Ankle", "\(side)Heel", "\(side)Ball", "\(side)Toe"],
+                       color: color, width: 0.030)
+                joint("\(side)Ball", color: color, radius: 0.004)
+            }
         }
         func arm(_ side: String, color: Color, foreground: Bool) {
             let keys = ["\(side)Shoulder", "\(side)Elbow", "\(side)Hand"]
@@ -257,9 +290,10 @@ struct ExerciseFigureRenderer {
         let f = animation.farSide.rawValue, n = animation.farSide.opposite.rawValue
         let farArmInFront = animation.foregroundArm == animation.farSide
         leg(f, color: background)
-        if !farArmInFront {
+        if !farArmInFront && !animation.armsInFront {
             arm(f, color: background, foreground: false)
         }
+        drawBetweenLegs(&canvas)
         leg(n, color: foreground)
 
         if let lHip = p("lHip"), let rHip = p("rHip"), let lSh = p("lShoulder"), let rSh = p("rShoulder") {
@@ -297,6 +331,9 @@ struct ExerciseFigureRenderer {
             canvas.fill(torso, with: .color(foreground))
             joint("\(n)Hip", color: foreground, radius: 0.006)
         }
+        if animation.armsInFront && !farArmInFront {
+            arm(f, color: background, foreground: true)
+        }
         arm(n, color: foreground, foreground: true)
         if farArmInFront {
             arm(f, color: background, foreground: true)
@@ -310,13 +347,25 @@ struct ExerciseFigureRenderer {
             canvas.fill(Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
                                               width: radius * 2, height: radius * 2)), with: .color(foreground))
             if animation.showsFace, let nose = p("nose") {
-                // A quiet face-direction dot distinguishes turning from tilting the head.
-                let offset = CGPoint(x: nose.x - head.x, y: nose.y - head.y)
-                let dotRadius = radius * 0.22
-                let dotCenter = CGPoint(x: center.x + offset.x * 0.72, y: center.y + offset.y * 0.72)
-                canvas.fill(Path(ellipseIn: CGRect(x: dotCenter.x - dotRadius, y: dotCenter.y - dotRadius,
-                                                  width: dotRadius * 2, height: dotRadius * 2)),
-                            with: .color(foreground.mix(with: Self.fitnessBackground, by: 0.45)))
+                // Two eye markers follow the head's orientation. Keep a small separation
+                // at profile angles so the direction cue never collapses to a single dot.
+                let facing = CGPoint(x: nose.x - head.x, y: nose.y - head.y)
+                let eyeMid = CGPoint(x: center.x + facing.x * 0.55,
+                                     y: center.y + facing.y * 0.55)
+                let left = p("lEye"), right = p("rEye")
+                let eyeAxis = if let left, let right {
+                    CGPoint(x: left.x - right.x, y: left.y - right.y)
+                } else { CGPoint(x: radius, y: 0) }
+                let separation = max(hypot(eyeAxis.x, eyeAxis.y), 0.001)
+                let halfSpread = max(radius * 0.24, min(radius * 0.38, separation * 0.38))
+                let dotRadius = radius * 0.16
+                for sign: CGFloat in [-1, 1] {
+                    let eye = CGPoint(x: eyeMid.x + sign * eyeAxis.x / separation * halfSpread,
+                                      y: eyeMid.y + sign * eyeAxis.y / separation * halfSpread)
+                    canvas.fill(Path(ellipseIn: CGRect(x: eye.x - dotRadius, y: eye.y - dotRadius,
+                                                      width: dotRadius * 2, height: dotRadius * 2)),
+                                with: .color(foreground.mix(with: Self.fitnessBackground, by: 0.60)))
+                }
             }
         }
 

@@ -96,19 +96,27 @@ Coordinates are 0…1 with y pointing up. `farSide` (`"l"` or `"r"`) is the side
 limbs are drawn behind the body in a secondary shade. Joints: `root neck head lShoulder rShoulder lElbow rElbow lHand
 rHand lHip rHip lKnee rKnee lAnkle rAnkle`.
 
-Both figure styles end the legs at the ankles with rounded caps; feet and toe-joint dots are not drawn.
-Foot coordinates remain in the animation data for equipment anchors, toe trails, and motion checks.
-This simplified silhouette makes foot/toe-specific movements less explicit than the anatomical version.
+Most figures end the legs at the ankles with rounded caps. `showsFeet` (authored as `shows_feet`)
+opts Ankle Alphabet, Heel Raises, Towel Scrunches, and Ankle Eversion into visible feet and toes.
+Foot coordinates remain available in every animation for equipment anchors and motion checks.
 
 `figureStyle` is optional and defaults to `classic`. The `fitness` style uses the app's `ptAccent` blue,
 `ptBrandSky` back limbs, and adaptive `ptBackground`, with gently rounded joint bends, a tapered torso, and subtle joint markers. All bundled animations
 opt in. Optional `cues` entries (`startFrame`, `label`) display short instructions
 in a reserved caption area beneath that figure. In `author/library.py`, set `figure_style='fitness'` and
 provide a `cues` dictionary keyed by pose or transition name; the exporter derives frame timings.
-Authored frames also include `lumbar` for the small lower-back contour change in Pelvic Tilts. Optional
+Authored frames include `lumbar` for optional lower-back contours; Pelvic Tilts keeps it aligned with a straight torso.
+Face-enabled animations also export `lEye` and `rEye` to orient the paired eye markers. Optional
 trail `resetOnCue` prevents one alphabet letter's trail from carrying into the next.
 Optional `foregroundArm` (`"l"` or `"r"`, authored as `foreground_arm`) draws a cross-body arm over the torso
-and other arm in the fitness style, preserving its existing shade; other animations keep their default layering.
+and other arm in the fitness style, preserving its existing shade. `armsInFront` (`arms_in_front`)
+places both arms over the torso with the far arm underneath the near arm, for crossed-chest poses.
+A prop's optional `layer: "betweenLegs"` places the Short Arc Quads towel over the far leg and beneath the near leg.
+All layering and foot-visibility options default to the existing behavior when absent.
+
+Bird Dog and Donkey Kicks use shorter `arm_length` proportions and gently flexed elbows so hands, knees,
+and shins share the floor. Step Ups uses `forward_knees` to keep the IK bend on the forward side.
+`ik_poles` explicitly controls bend direction where a grasp or support requires it.
 
 ## Tips
 

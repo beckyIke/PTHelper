@@ -151,11 +151,50 @@ struct ExerciseAnimationTests {
         #expect(reach["lAnkle"] == rest["lAnkle"])
     }
 
+    @Test func feetAreVisibleOnlyForFootExercises() throws {
+        let namesWithFeet: Set<String> = ["Ankle Alphabet", "Heel Raises", "Towel Scrunches", "Ankle Eversion with Band"]
+        for name in try libraryExerciseNames() {
+            let animation = try #require(ExerciseAnimation.named(name))
+            #expect(animation.showsFeet == namesWithFeet.contains(name), "Unexpected feet visibility for \(name)")
+            if animation.showsFeet {
+                for frame in animation.frames {
+                    for side in ["l", "r"] {
+                        for joint in ["Heel", "Ball", "Toe"] {
+                            #expect(frame[side + joint] != nil)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func chestStretchesAndTowelKeepTheirLayering() throws {
+        for name in ["Thoracic Rotation", "Shoulder Cross-Body Stretch"] {
+            let animation = try #require(ExerciseAnimation.named(name))
+            #expect(animation.armsInFront)
+            #expect(animation.foregroundArm == nil) // The far arm stays beneath the near arm.
+        }
+        let quads = try #require(ExerciseAnimation.named("Short Arc Quads"))
+        #expect(quads.props.contains { $0.style == .towel && $0.layer == .betweenLegs })
+    }
+
+    @Test func olderAnimationsKeepDefaultVisibilityAndLayering() throws {
+        let json = #"{"name":"Legacy","fps":30,"frames":[]}"#.data(using: .utf8)!
+        let animation = try JSONDecoder().decode(ExerciseAnimation.self, from: json)
+        #expect(!animation.showsFeet)
+        #expect(!animation.armsInFront)
+        #expect(animation.foregroundArm == nil)
+    }
+
     @Test func headRotationKeepsFaceDirectionCues() throws {
         for name in ["Cervical Range of Motion", "Thoracic Rotation"] {
             let animation = try #require(ExerciseAnimation.named(name))
             #expect(animation.showsFace)
             #expect(animation.frames.allSatisfy { $0["nose"] != nil })
+            for frame in animation.frames {
+                let left = try #require(frame["lEye"]), right = try #require(frame["rEye"])
+                #expect(left != right)
+            }
         }
     }
 }

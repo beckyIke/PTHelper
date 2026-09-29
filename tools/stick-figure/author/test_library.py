@@ -42,7 +42,7 @@ class DescriptionTests(unittest.TestCase):
                 for f in ex.frames3d:
                     for side in 'lr':
                         for a, b, length in [('Hip', 'Knee', .44), ('Knee', 'Ankle', .43),
-                                             ('Shoulder', 'Elbow', .29), ('Elbow', 'Hand', .29)]:
+                                             ('Shoulder', 'Elbow', ex.arm_length), ('Elbow', 'Hand', ex.arm_length)]:
                             self.assertAlmostEqual(math.dist(f[side+a], f[side+b]), length, places=5)
 
     def test_straight_leg_raise_stops_at_bent_knee_height(self):
@@ -130,6 +130,111 @@ class DescriptionTests(unittest.TestCase):
                 if index:
                     for joint in ['lKnee', 'rKnee']:
                         self.assertLess(math.dist(frame[joint], ex.frames3d[index - 1][joint]), .03)
+
+    def test_step_up_knees_bend_forward_without_flipping(self):
+        ex = self.exercises['Step Ups']
+        for index, frame in enumerate(ex.frames3d):
+            with self.subTest(frame=index):
+                for side in 'lr':
+                    hip, knee, ankle = (frame[side + joint] for joint in ('Hip', 'Knee', 'Ankle'))
+                    fraction = (knee[1] - hip[1]) / (ankle[1] - hip[1])
+                    straight_z = hip[2] + fraction * (ankle[2] - hip[2])
+                    self.assertGreaterEqual(knee[2] - straight_z, 0, f'{side} knee bends backward')
+                    if index:
+                        previous = ex.frames3d[index - 1][side + 'Knee']
+                        self.assertLess(math.dist(knee, previous), .10, f'{side} knee flips direction')
+
+    def test_pelvic_tilt_is_a_small_straight_torso_hip_lift(self):
+        rest = self.pose('Pelvic Tilts', 'rest')
+        tilt = self.pose('Pelvic Tilts', 'tilt')
+        bridge = self.pose('Glute Bridges', 'up')
+        lift = tilt['root'][1] - rest['root'][1]
+        self.assertGreater(lift, .03)
+        self.assertLess(lift, (bridge['root'][1] - rest['root'][1]) * .6)
+        for f in self.exercises['Pelvic Tilts'].frames3d:
+            self.assertGreater(self.angle(f['root'], f['lumbar'], f['chest']), 179)
+            for joint in ['chest', 'lAnkle', 'rAnkle', 'lHand', 'rHand']:
+                self.assertNear(f[joint], rest[joint])
+        for side in 'lr':
+            self.assertLess(tilt[side+'Knee'][2], rest[side+'Knee'][2] - .01)
+
+    def test_it_band_hands_remain_on_hips_with_bent_elbows(self):
+        for f in self.exercises['IT Band Stretch'].frames3d:
+            for side in 'lr':
+                self.assertLess(math.dist(f[side+'Hand'], f[side+'Hip']), .11)
+                self.assertLess(self.angle(f[side+'Shoulder'], f[side+'Elbow'], f[side+'Hand']), 150)
+
+    def test_quad_stretch_near_elbow_bends_up(self):
+        f = self.pose('Quad Stretch', 'stretch')
+        shoulder, elbow, hand = (f['l'+j] for j in ['Shoulder', 'Elbow', 'Hand'])
+        self.assertGreater(elbow[1], (shoulder[1] + hand[1]) / 2 + .03)
+        self.assertNear(hand, f['lAnkle'])
+
+    def test_cross_body_support_and_crossed_chest_arms_are_in_front(self):
+        f = self.pose('Shoulder Cross-Body Stretch', 'stretch')
+        self.assertGreater(f['rElbow'][2], f['chest'][2] + .05)
+        self.assertLess(f['rElbow'][1], f['rHand'][1] - .1)
+        self.assertLess(math.dist(f['rHand'], f['lElbow']), .11)
+        for name in ['Shoulder Cross-Body Stretch', 'Thoracic Rotation']:
+            self.assertTrue(self.exercises[name].arms_in_front)
+        for f in self.exercises['Thoracic Rotation'].frames3d:
+            # The torso's forward axis follows its rotation; both elbows remain ahead of it.
+            across = sub(f['lShoulder'], f['rShoulder'])
+            forward = (-across[2], 0, across[0])
+            for side, other in [('l', 'r'), ('r', 'l')]:
+                self.assertGreater(dot(sub(f[side+'Elbow'], f['chest']), forward), 0)
+                self.assertLess(f[side+'Elbow'][1], f['chest'][1] - .08)
+                self.assertLess(math.dist(f[side+'Hand'], f[other+'Shoulder']), .12)
+
+    def test_lumbar_flexion_keeps_hips_knees_and_ankles_fixed(self):
+        frames = self.exercises['Lumbar Flexion/Extension'].frames3d
+        for f in frames:
+            for side in 'lr':
+                for joint in ['Hip', 'Knee', 'Ankle']:
+                    self.assertNear(f[side+joint], frames[0][side+joint])
+
+    def test_shoulder_circles_gently_lift_shoulders_and_keep_elbows_back(self):
+        frames = self.exercises['Shoulder Circles'].frames3d
+        for f in frames:
+            for joint in f:
+                if not joint.endswith(('Shoulder', 'Elbow', 'Hand')):
+                    self.assertNear(f[joint], frames[0][joint])
+            self.assertAlmostEqual(f['lShoulder'][1], f['rShoulder'][1], places=5)
+            for side in 'lr':
+                shoulder, elbow, hand = (f[side+j] for j in ['Shoulder', 'Elbow', 'Hand'])
+                fraction = (elbow[1] - shoulder[1]) / (hand[1] - shoulder[1])
+                straight_z = shoulder[2] + fraction * (hand[2] - shoulder[2])
+                self.assertLess(elbow[2], straight_z - .04)
+        self.assertGreater(max(math.dist(f['lHand'], frames[0]['lHand']) for f in frames), .05)
+
+        for side in 'lr':
+            heights = [f[side+'Shoulder'][1] for f in frames]
+            self.assertGreater(max(heights) - min(heights), .02)
+            self.assertLess(max(heights) - min(heights), .04)
+            highest = max(frames, key=lambda f: f[side+'Shoulder'][1])
+            lowest = min(frames, key=lambda f: f[side+'Shoulder'][1])
+            self.assertGreater(highest[side+'Hand'][1], lowest[side+'Hand'][1])
+
+    def test_quadruped_hands_knees_and_shins_share_the_floor(self):
+        for name, key in [('Bird Dog', 'rest'), ('Donkey Kicks', 'quad')]:
+            ex = self.exercises[name]
+            rest = self.pose(name, key)
+            floor = rest['rKnee'][1]
+            for side in 'lr':
+                for joint in ['Hand', 'Knee', 'Ankle']:
+                    self.assertAlmostEqual(rest[side+joint][1], floor, places=5)
+                self.assertLess(self.angle(rest[side+'Shoulder'], rest[side+'Elbow'], rest[side+'Hand']), 165)
+                self.assertGreater(self.angle(rest[side+'Shoulder'], rest[side+'Elbow'], rest[side+'Hand']), 145)
+            for f in ex.frames3d:
+                for joint in ['Hand', 'Knee', 'Ankle']:
+                    self.assertAlmostEqual(min(f['l'+joint][1], f['r'+joint][1]), floor, delta=.0005)
+                    for side in 'lr':
+                        self.assertGreaterEqual(f[side+joint][1], floor - .0005)
+
+    def test_wall_sit_elbows_never_lock(self):
+        for f in self.exercises['Wall Sit'].frames3d:
+            for side in 'lr':
+                self.assertLess(self.angle(f[side+'Shoulder'], f[side+'Elbow'], f[side+'Hand']), 165)
 
     def test_explicit_short_holds_match_the_text(self):
         for name, pose, duration in [('Quad Sets', 'press', 5), ('Scapular Retraction', 'squeeze', 5),

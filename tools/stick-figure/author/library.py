@@ -85,7 +85,7 @@ def straight_leg_raises():
 def short_arc_quads():
     bent = merge(SUPINE, {'rHip': {'flex': 20}, 'rKnee': {'flex': 38}}, both(Shoulder={'abd': 10}))
     straight = merge(bent, {'rKnee': {'flex': 0}, 'glow': {'quad': 1.0}})
-    roll = {'type': 'circle', 'center': ('base', 'rKnee', (0, -0.18, 0)), 'radius': 0.11, 'style': 'towel'}
+    roll = {'type': 'circle', 'center': ('base', 'rKnee', (0, -0.18, 0)), 'radius': 0.11, 'style': 'towel', 'layer': 'betweenLegs'}
     return Exercise('Short Arc Quads', {'bent': bent, 'straight': straight},
                     seq(('bent', 0.6), ('straight', 2.0, 1.1), ('bent', 0.4, 1.4)),
                     camera=SIDE, contacts=LYING + [('rHeel', F_R), ('lHeel', F_R)], props=[roll],
@@ -104,13 +104,17 @@ def terminal_knee_extension():
 
 def wall_sit():
     feet = {'lAnkle': ('world', (0.1, 0.12, 0.42)), 'rAnkle': ('world', (-0.1, 0.12, 0.42))}
-    hands = {'lHand': ('joint', 'lKnee', (0, 0.09, -0.12)), 'rHand': ('joint', 'rKnee', (0, 0.09, -0.12))}
-    top = merge({'root': {'y': 0.80}}, both(Hip={'flex': 35}, Knee={'flex': 50}), ARMS_DOWN, {'ik': {**feet, **hands}})
+    # Shoulder-relative targets stay within arm reach through the entire slide.
+    def hands(down, forward):
+        return {s + 'Hand': ('joint', s + 'Shoulder', (0, down, forward)) for s in 'lr'}
+    top = merge({'root': {'y': 0.80}}, both(Hip={'flex': 35}, Knee={'flex': 50}), ARMS_DOWN,
+                {'ik': {**feet, **hands(-0.54, 0.14)}})
     bottom = merge({'root': {'y': 0.55}}, both(Hip={'flex': 90}, Knee={'flex': 90}), ARMS_DOWN,
-                   {'ik': {**feet, **hands}, 'glow': {'quad': 1.0}})
+                   {'ik': {**feet, **hands(-0.40, 0.39)}, 'glow': {'quad': 1.0}})
     return Exercise('Wall Sit', {'top': top, 'bottom': bottom},
                     seq(('top', 0.6), ('bottom', 3.0, 1.6), ('top', 0.4, 1.6)),
                     camera=SIDE, props=[wall(-0.30, -0.16)], flat_feet='lr',
+                    ik_poles={'lHand': (0, 0, -1), 'rHand': (0, 0, -1)},
                     glows=[{'name': 'quad', 'joints': ['lHip', 'lKnee']}])
 
 def step_ups():
@@ -133,7 +137,7 @@ def step_ups():
     return Exercise('Step Ups', poses,
                     seq(('floor', 0.4), ('liftL', 0, 0.45), ('leadUp', 0, 0.4), ('liftR', 0, 0.55), ('top', 0.5, 0.4),
                         ('liftDown', 0, 0.45), ('leadDown', 0, 0.4), ('trailDown', 0, 0.45), ('floor', 0.3, 0.4)),
-                    camera=SIDE, props=[step], flat_feet='lr')
+                    camera=SIDE, props=[step], flat_feet='lr', forward_knees=True)
 
 # ------------------------------------------------------------------ hip
 
@@ -167,12 +171,21 @@ def side_lying_hip_abduction():
                     camera=(0, 15), contacts=[('rHip', L_R), ('rShoulder', L_R), ('rAnkle', L_R)], far='r',
                     glows=[{'name': 'glute', 'joints': ['lHip']}])
 
+QUADRUPED_ARM_LENGTH = 0.225
+QUADRUPED_ELBOW_HALF_ANGLE = math.degrees(math.acos(0.44 / (2 * QUADRUPED_ARM_LENGTH)))
+
+def quadruped():
+    return merge(PRONE, both(Hip={'flex': 90}, Knee={'flex': 90},
+                             Shoulder={'flex': 90 - QUADRUPED_ELBOW_HALF_ANGLE},
+                             Elbow={'flex': 2 * QUADRUPED_ELBOW_HALF_ANGLE}))
+
 def donkey_kicks():
-    quad = merge(PRONE, both(Hip={'flex': 90}, Knee={'flex': 90}, Shoulder={'flex': 90}))
+    quad = quadruped()
     kick = merge(quad, {'lHip': {'flex': -12}, 'glow': {'glute': 1.0}})
     return Exercise('Donkey Kicks', {'quad': quad, 'kick': kick},
                     seq(('quad', 0.6), ('kick', 0.5, 1.0), ('quad', 0.3, 1.1)),
-                    camera=SIDE, contacts=[('lHand', L_R), ('rHand', L_R), ('lKnee', L_R), ('rKnee', L_R)],
+                    camera=(78, 0), arm_length=QUADRUPED_ARM_LENGTH,
+                    contacts=[('lHand', L_R), ('rHand', L_R), ('lKnee', L_R), ('rKnee', L_R)],
                     pins=['lHand', 'rHand', 'rKnee'],
                     glows=[{'name': 'glute', 'joints': ['lHip']}])
 
@@ -206,12 +219,15 @@ def piriformis_stretch():
 
 def it_band_stretch():
     feet = {'lAnkle': ('world', (0.04, 0.12, 0.04)), 'rAnkle': ('world', (0.2, 0.12, -0.14))}
-    upright = merge({'root': {'x': 0.1, 'y': 0.93}}, LEG_HINT, ARMS_DOWN, {'ik': dict(feet)})
+    hands = {s + 'Hand': ('joint', s + 'Hip', (0.07 if s == 'l' else -0.07, 0.07, 0)) for s in 'lr'}
+    upright = merge({'root': {'x': 0.1, 'y': 0.93}}, LEG_HINT,
+                    both(Shoulder={'abd': 35}, Elbow={'flex': 45}), {'ik': {**feet, **hands}})
     lean = merge(upright, {'root': {'x': -0.02, 'y': 0.92}, 'spine': {'lat': 24}, 'glow': {'itb': 1.0}})
-    lean['ik'] = dict(feet)
+    lean['ik'] = {**feet, **hands}
     return Exercise('IT Band Stretch', {'upright': upright, 'lean': lean},
                     seq(('upright', 0.6), ('lean', 2.5, 1.4), ('upright', 0.4, 1.4)),
                     camera=(0, 0), flat_feet='lr',
+                    ik_poles={'lHand': (1, 0, 0), 'rHand': (-1, 0, 0)},
                     glows=[{'name': 'itb', 'joints': ['rHip', 'rKnee']}])
 
 def hip_circles():
@@ -278,7 +294,8 @@ def shoulder_cross_body_stretch():
     rest['ik'] = {}
     return Exercise('Shoulder Cross-Body Stretch', {'rest': rest, 'stretch': stretch},
                     seq(('rest', 0.5), ('stretch', 2.5, 1.3), ('rest', 0.4, 1.2)),
-                    camera=(0, 10), contacts=FEET, flat_feet='lr',
+                    camera=(0, 10), contacts=FEET, flat_feet='lr', arms_in_front=True,
+                    ik_poles={'rHand': (0, -1, 0.4)},
                     glows=[{'name': 'shoulder', 'joints': ['lShoulder']}])
 
 def shoulder_pendulum():
@@ -306,14 +323,19 @@ def shoulder_pendulum():
 def shoulder_circles():
     poses = {}
     for i in range(8):
-        a = math.pi / 2 - 2 * math.pi * i / 8      # forward roll: up → forward → down → back
-        poses[f'p{i}'] = merge(both(Shoulder={'abd': 6}, Scap={'retract': -20 * math.cos(a), 'elev': 18 * math.sin(a)}),
-                               {'ik': {'lHand': ('joint', 'lShoulder', (0.05, -0.575, 0)),
-                                       'rHand': ('joint', 'rShoulder', (-0.05, -0.575, 0))}})
+        a = math.pi / 2 - 2 * math.pi * i / 8
+        # A gentle shrug follows each arm circle while the chest and pelvis stay still.
+        # Elbows stay behind the shoulder–hand line in both directions of the loop.
+        poses[f'p{i}'] = merge(both(Shoulder={'abd': 6}, Scap={'elev': 5 * math.sin(a)}),
+                               {'ik': {s + 'Hand': ('joint', s + 'Shoulder',
+                                           (0.05 if s == 'l' else -0.05,
+                                            -0.53 + 0.025 * math.sin(a), 0.06 * math.cos(a)))
+                                       for s in 'lr'}})
     forward = [(f'p{i % 8}', 0, 0.22) for i in range(1, 17)]
     backward = [(f'p{i % 8}', 0, 0.22) for i in range(15, -1, -1)]
     return Exercise('Shoulder Circles', poses, seq(('p0', 0.2), *forward, *backward),
                     camera=(60, 5), contacts=FEET, flat_feet='lr', linear=True, focus=UPPER_BODY,
+                    ik_poles={'lHand': (0, 0, -1), 'rHand': (0, 0, -1)},
                     cues={**{f'p{i}': 'Roll both shoulders forward' for i in range(8)},
                           **{f'p{i}>p{(i - 1) % 8}': 'Roll both shoulders backward' for i in range(8)}})
 
@@ -324,7 +346,7 @@ def heel_raises():
     up = merge(ARMS_DOWN, both(Ankle={'dorsi': -32}, Toe={'flex': -32}), {'glow': {'calf': 1.0}})
     return Exercise('Heel Raises', {'flat': flat, 'up': up},
                     seq(('flat', 0.6), ('up', 0.8, 1.1), ('flat', 0.3, 1.4)),
-                    camera=SIDE, contacts=FEET, pins=['lBall', 'rBall'],
+                    camera=SIDE, contacts=FEET, pins=['lBall', 'rBall'], shows_feet=True,
                     glows=[{'name': 'calf', 'joints': ['lKnee', 'lAnkle']}])
 
 LONG_SIT_HANDS = {'lHand': ('world', (0.3, 0.07, -0.26)), 'rHand': ('world', (-0.3, 0.07, -0.26))}
@@ -336,7 +358,7 @@ def ankle_eversion_with_band():
     band = line(['lBall', ('base', 'rBall')], width=0.02)
     return Exercise('Ankle Eversion with Band', {'sit': sit, 'evert': evert},
                     seq(('sit', 0.5), ('evert', 0.4, 0.9), ('sit', 0.3, 1.1)),
-                    camera=EVERT_CAMERA, contacts=[('root', T_R), ('lHeel', F_R), ('rHeel', F_R)], props=[band],
+                    camera=EVERT_CAMERA, shows_feet=True, contacts=[('root', T_R), ('lHeel', F_R), ('rHeel', F_R)], props=[band],
                     focus=['lKnee', 'lAnkle', 'lBall', 'lToe', 'lHeel', 'rKnee', 'rAnkle', 'rBall'],
                     glows=[{'name': 'peroneal', 'joints': ['lKnee', 'lAnkle']}])
 
@@ -348,7 +370,7 @@ def towel_scrunches():
     bunch = {'type': 'circle', 'center': 'lToe', 'radius': 0.04, 'style': 'towel'}
     return Exercise('Towel Scrunches', {'flat': sit, 'curl': curl},
                     seq(('flat', 0.4), ('curl', 0.4, 0.6), ('flat', 0.3, 0.6), ('curl', 0.4, 0.6), ('flat', 0.3, 0.6)),
-                    camera=SIDE, props=chair() + [towel, bunch], flat_feet='r',
+                    camera=SIDE, props=chair() + [towel, bunch], flat_feet='r', shows_feet=True,
                     glows=[{'name': 'foot', 'joints': ['lBall']}],
                     focus=['lHip', 'lKnee', 'lAnkle', 'lBall', 'lToe', 'lHeel'])
 
@@ -365,7 +387,7 @@ def ankle_alphabet():
             steps.append((key, 0.35 if i == 0 else 0, move))
     steps.append(('A0', 0, 0.65))
     return Exercise('Ankle Alphabet', poses, seq(*steps), camera=(40, 12), props=chair(), flat_feet='r',
-                    linear=True, trails=[{'joint': 'lToe', 'frames': 150, 'resetOnCue': True}], cues=cues,
+                    linear=True, shows_feet=True, trails=[{'joint': 'lToe', 'frames': 150, 'resetOnCue': True}], cues=cues,
                     focus=['lKnee', 'lAnkle', 'lBall', 'lToe', 'lHeel'])
 
 # ------------------------------------------------------------------ core
@@ -380,18 +402,19 @@ def dead_bug():
                     glows=[{'name': 'core', 'joints': ['root', 'chest']}])
 
 def bird_dog():
-    rest = merge(PRONE, both(Hip={'flex': 90}, Knee={'flex': 90}, Shoulder={'flex': 90}))
-    a = merge(rest, {'rShoulder': {'flex': 180}, 'lHip': {'flex': 0}, 'lKnee': {'flex': 0}})
-    b = merge(rest, {'lShoulder': {'flex': 180}, 'rHip': {'flex': 0}, 'rKnee': {'flex': 0}})
+    rest = quadruped()
+    a = merge(rest, {'rShoulder': {'flex': 180}, 'rElbow': {'flex': 0}, 'lHip': {'flex': 0}, 'lKnee': {'flex': 0}})
+    b = merge(rest, {'lShoulder': {'flex': 180}, 'lElbow': {'flex': 0}, 'rHip': {'flex': 0}, 'rKnee': {'flex': 0}})
     return Exercise('Bird Dog', {'rest': rest, 'a': a, 'b': b},
                     seq(('rest', 0.8), ('a', 2.0, 1.5), ('rest', 0.6, 1.2),
                         ('b', 2.0, 1.5), ('rest', 0.4, 1.2)),
-                    camera=(78, 8), far='r',
+                    camera=(78, 0), far='r', arm_length=QUADRUPED_ARM_LENGTH,
                     contacts=[('lHand', L_R), ('rHand', L_R), ('lKnee', L_R), ('rKnee', L_R)])
 
 def pelvic_tilts():
-    rest = merge(SUPINE, KNEES_BENT, both(Shoulder={'abd': 15}), planted('l', 'r'), {'spine': {'arch': 0.045}})
-    tilt = merge(rest, {'root': {'yaw': 180, 'pitch': -104}, 'spine': {'flex': 14, 'arch': 0}, 'glow': {'abs': 1.0}})
+    rest = merge(SUPINE, KNEES_BENT, both(Shoulder={'abd': 10}),
+                 planted('l', 'r'), {'ik': {s + 'Hand': ('base', s + 'Hand') for s in 'lr'}})
+    tilt = merge(rest, {'root': {'pitch': -99}, 'neck': {'flex': 9}, 'glow': {'abs': 1.0}})
     tilt['ik'] = dict(rest['ik'])
     return Exercise('Pelvic Tilts', {'rest': rest, 'tilt': tilt},
                     seq(('rest', 0.6), ('tilt', 1.0, 0.8), ('rest', 0.4, 0.8)),
@@ -440,6 +463,7 @@ def quad_stretch():
     return Exercise('Quad Stretch', {'stand': stand, 'stretch': stretch},
                     seq(('stand', 0.5), ('stretch', 2.5, 1.4), ('stand', 0.4, 1.3)),
                     camera=SIDE, contacts=FEET, pins=['rBall'], flat_feet='r', props=[wall(0.56, 0.64)],
+                    ik_poles={'lHand': (0, 1, 0), 'rHand': (0, -1, 0)},
                     glows=[{'name': 'quad', 'joints': ['lHip', 'lKnee']}])
 
 def calf_stretch():
@@ -469,7 +493,8 @@ def thoracic_rotation():
     left['ik'], right['ik'] = dict(crossed), dict(crossed)
     return Exercise('Thoracic Rotation', {'center': base, 'left': left, 'right': right},
                     seq(('center', 0.4), ('left', 1.0, 1.2), ('center', 0.2, 1.0), ('right', 1.0, 1.2), ('center', 0.2, 1.0)),
-                    camera=(20, 30), props=chair(), flat_feet='lr', face=True)
+                    camera=(20, 30), props=chair(), flat_feet='lr', face=True, arms_in_front=True,
+                    ik_poles={'lHand': (0, -1, 1), 'rHand': (0, -1, 1)})
 
 def neck_stretch():
     tall = merge(ARMS_DOWN)
@@ -569,10 +594,8 @@ def knee_flexion_extension():
 def lumbar_flexion_extension():
     feet = {'lAnkle': ('world', (0.13, 0.12, 0.02)), 'rAnkle': ('world', (-0.13, 0.12, 0.02))}
     stand = merge({'root': {'y': 0.94}}, LEG_HINT, ARMS_DOWN, {'ik': dict(feet)})
-    fwd = merge({'root': {'y': 0.92, 'z': -0.12, 'pitch': 42}}, LEG_HINT, {'spine': {'flex': 38}},
-                both(Shoulder={'flex': 72, 'abd': 6}), {'ik': dict(feet)})
-    back = merge({'root': {'y': 0.94, 'z': 0.06, 'pitch': -8}}, LEG_HINT, {'spine': {'flex': -20}},
-                 both(Shoulder={'flex': -20, 'abd': 8}), {'ik': dict(feet)})
+    fwd = merge(stand, {'spine': {'flex': 80}}, both(Shoulder={'flex': 72, 'abd': 6}))
+    back = merge(stand, {'spine': {'flex': -28}}, both(Shoulder={'flex': -20, 'abd': 8}))
     return Exercise('Lumbar Flexion/Extension', {'stand': stand, 'fwd': fwd, 'back': back},
                     seq(('stand', 0.3), ('fwd', 0.5, 1.6), ('stand', 0.2, 1.4), ('back', 0.5, 1.2), ('stand', 0.2, 1.2)),
                     camera=SIDE, flat_feet='lr')
