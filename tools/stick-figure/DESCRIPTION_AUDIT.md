@@ -43,7 +43,7 @@ Explicit two-second holds and the five-second minimum for contractions are shown
 | Neck Stretch | Upright, ear toward shoulder on each side, holds and controlled return; upper-body framing. |
 | Single Leg Stance | Nearby support, small foot lift and minimal sway, controlled return. Optional eyes-closed progression is not depicted. |
 | Tandem Stance | Heel-to-toe feet in one line; holds with each foot in front, controlled stepping transitions. |
-| Single Leg Balance with Arm Reach | Preserved right-arm reach paths; changed support to left leg to match “opposite arm.” Forward, sideways and diagonal reaches. |
+| Single Leg Balance with Arm Reach | Per user clarification, “opposite arm” means opposite the lifted leg: left arm reaches with the right leg lifted and left leg supporting. Forward and sideways reaches, then diagonally down across the body toward the raised foot; the reaching arm stays visible over the torso in its lighter shade. |
 | Ankle Alphabet | Expanded A–C to all A–Z; only the ankle moves while leg is suspended; letter labels and resetting toe trail. |
 | Knee Flexion/Extension | Seated with stable thigh, full extension then comfortable flexion; chair supports the seated figure. |
 | Cervical Range of Motion | Seated, look up/down, turn left/right, tilt both ways; face marker retained in fitness renderer. |

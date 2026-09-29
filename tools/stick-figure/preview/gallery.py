@@ -22,11 +22,13 @@ for name, description in exercises:
 html = '''<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>PTHelper animation review</title>
 <style>
-body { background:#101605; color:#f5f7ec; font:16px/1.5 system-ui; max-width:1250px; margin:40px auto; padding:0 20px }
-h1 { font-size:32px } h2 { font-size:22px; margin:0 } p { max-width:85ch; color:#cbd1bf }
-article { padding:24px; margin:24px 0; border:1px solid #34411e; border-radius:20px }
+:root { color-scheme:light dark; --background:#eef6f9; --text:#182d3c; --secondary:#526877; --accent:#2870b2; --border:#c5d9e8 }
+@media (prefers-color-scheme:dark) { :root { --background:#0e171d; --text:#ecf3f8; --secondary:#a4b8c7; --accent:#4a9adf; --border:#1c3a52 } }
+body { background:var(--background); color:var(--text); font:16px/1.5 system-ui; max-width:1250px; margin:40px auto; padding:0 20px }
+h1 { font-size:32px } h2 { font-size:22px; margin:0 } p { max-width:85ch; color:var(--secondary) }
+article { padding:24px; margin:24px 0; border:1px solid var(--border); border-radius:20px }
 img { max-width:100%; display:block; margin:16px auto } .motion { max-height:440px; border-radius:16px }
-summary { color:#b5ff00; cursor:pointer } a { color:#b5ff00 }
+summary { color:var(--accent); cursor:pointer } a { color:var(--accent) }
 </style><h1>41 exercise animations</h1>
 <p>Production-renderer previews alongside the original library instructions. Open “Play animation” for each loop.
 These are movement demonstrations; use the app’s timer for prescribed holds.</p>'''

@@ -211,7 +211,7 @@ def ease(w):
 class Exercise:
     def __init__(self, name, poses, timeline, camera=(90, 0), contacts=(), pins=(), props=(), glows=(),
                  face=False, trails=(), fps=30, flat_feet=(), focus=(), linear=False, far=None,
-                 figure_style='fitness', cues=None, joined_feet=()):
+                 figure_style='fitness', cues=None, joined_feet=(), root_height=None, foreground_arm=None):
         self.name, self.poses, self.timeline = name, poses, timeline
         self.camera, self.contacts, self.pins = camera, contacts, pins
         self.props, self.glows, self.face, self.trails, self.fps = props, glows, face, trails, fps
@@ -220,11 +220,15 @@ class Exercise:
         self.linear = linear         # constant-speed blending (for continuous paths like circles and letters)
         self.far = far               # force which side is drawn as the far side ('l' or 'r')
         self.figure_style = figure_style
+        self.foreground_arm = foreground_arm  # keep a cross-body arm visible without changing its side's shade
         self.cues = cues or {}        # pose/transition name → short movement instruction
         self.joined_feet = joined_feet  # clamshell: keep toe/heel orientation together as the knee opens
+        self.root_height = root_height  # optional root components → height, applied after pose blending
         self.ground = 0.0
 
     def _solve(self, pose, base):
+        if self.root_height is not None:
+            pose = merge(pose, {'root': {'y': self.root_height(pose.get('root', {}))}})
         pos, acc = forward_kinematics(pose)
         forward = mv(acc['root'], (0, 0, 1))
         pos = {k: add(v, (0, self.ground, 0)) for k, v in pos.items()}
@@ -362,6 +366,7 @@ class Exercise:
         if self.focus: data['focus'] = self.focus
         if self.trails: data['trails'] = [dict(t) for t in self.trails]
         if self.figure_style: data['figureStyle'] = self.figure_style
+        if self.foreground_arm: data['foregroundArm'] = self.foreground_arm
         if self.cues:
             cues, frame = [], 0
             for step, seconds in self.timeline:

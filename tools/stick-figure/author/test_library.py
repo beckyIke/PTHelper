@@ -79,13 +79,30 @@ class DescriptionTests(unittest.TestCase):
                 self.assertNear(f[still_leg+'Knee'], rest[still_leg+'Knee'])
                 self.assertNear(f['root'], rest['root'])
 
-    def test_balance_reaches_with_arm_opposite_standing_leg(self):
-        rest = self.pose('Single Leg Balance with Arm Reach', 'stand')
+    def test_balance_reaches_with_arm_opposite_lifted_leg(self):
+        name = 'Single Leg Balance with Arm Reach'
+        rest = self.pose(name, 'stand')
         for key in ['fwd', 'side', 'diag']:
-            f = self.pose('Single Leg Balance with Arm Reach', key)
-            self.assertNear(f['lBall'], rest['lBall'])
-            self.assertGreater(f['rBall'][1], rest['rBall'][1] + .08)
-            self.assertGreater(math.dist(f['rHand'], rest['rHand']), .3)
+            with self.subTest(reach=key):
+                f = self.pose(name, key)
+                self.assertGreater(f['rBall'][1], rest['rBall'][1] + .08)
+                self.assertGreater(math.dist(f['lHand'], rest['lHand']), .3)
+        for f in self.exercises[name].frames3d:
+            for joint in ['lHip', 'lKnee', 'lAnkle', 'lBall']:
+                self.assertNear(f[joint], rest[joint])
+            # Allow the small balance-related trunk tilt, but no right-arm reach.
+            self.assertNear(f['rHand'], rest['rHand'], .035)
+
+    def test_balance_diagonal_reaches_down_across_toward_raised_foot(self):
+        name = 'Single Leg Balance with Arm Reach'
+        rest = self.pose(name, 'lifted')
+        reach = self.pose(name, 'diag')
+        # +x is the figure's left: the left hand must cross to the raised right leg's side.
+        self.assertLess(reach['lHand'][0], reach['root'][0] - .1)
+        self.assertLess(reach['lHand'][1], reach['lShoulder'][1] - .3)
+        self.assertLess(math.dist(reach['lHand'], reach['rAnkle']),
+                        math.dist(rest['lHand'], rest['rAnkle']))
+        self.assertEqual(self.exercises[name].foreground_arm, 'l')
 
     def test_fixed_feet_and_rear_calf_knee(self):
         for name in ['Terminal Knee Extension', 'Calf Stretch (Gastrocnemius)', 'Wall Sit', 'Hip Circles']:
@@ -95,6 +112,24 @@ class DescriptionTests(unittest.TestCase):
                     self.assertNear(f[j], frames[0][j], .005)
         f = self.pose('Calf Stretch (Gastrocnemius)', 'lean')
         self.assertGreater(self.angle(f['lHip'], f['lKnee'], f['lAnkle']), 175)
+
+    def test_calf_knees_bend_forward_and_rear_leg_stays_straight_throughout(self):
+        ex = self.exercises['Calf Stretch (Gastrocnemius)']
+        for index, frame in enumerate(ex.frames3d):
+            with self.subTest(frame=index):
+                for side in 'lr':
+                    hip, knee, ankle = (frame[side + joint] for joint in ('Hip', 'Knee', 'Ankle'))
+                    # In this wall-facing pose, +z is forward. Compare the knee to the
+                    # hip–ankle line at the knee's height; a negative offset is hyperextension.
+                    fraction = (knee[1] - hip[1]) / (ankle[1] - hip[1])
+                    straight_z = hip[2] + fraction * (ankle[2] - hip[2])
+                    self.assertGreaterEqual(knee[2] - straight_z, 0, f'{side} knee bends backward')
+                self.assertGreater(self.angle(frame['lHip'], frame['lKnee'], frame['lAnkle']), 177)
+                for joint in ['lHeel', 'rHeel', 'lBall', 'rBall']:
+                    self.assertNear(frame[joint], ex.frames3d[0][joint])
+                if index:
+                    for joint in ['lKnee', 'rKnee']:
+                        self.assertLess(math.dist(frame[joint], ex.frames3d[index - 1][joint]), .03)
 
     def test_explicit_short_holds_match_the_text(self):
         for name, pose, duration in [('Quad Sets', 'press', 5), ('Scapular Retraction', 'squeeze', 5),

@@ -1,8 +1,8 @@
 # Stick-figure exercise animations
 
 Builds the looping activity figures shown by `ExerciseFigureView`. All 41 built-in exercises are authored
-from their descriptions in `PTHelper/Services/SeedData.swift`, using the shared fitness renderer: lime figures
-on a dark stage, subtly marked joints, rounded limbs, and movement captions. Everything runs locally.
+from their descriptions in `PTHelper/Services/SeedData.swift`, using the shared fitness renderer: blue figures
+on the app's adaptive background, subtly marked joints, rounded limbs, and movement captions. Everything runs locally.
 
 The app looks for `PTHelper/Resources/ExerciseAnimations/<exercise-name>.json`, where the file name is the
 exercise's library name lowercased with dashes ("Bird Dog" → `bird-dog.json`). Adding a file there is all it
@@ -32,6 +32,7 @@ swiftc -O -o /tmp/pthelper-preview PTHelper/Models/ExerciseAnimation.swift \
     PTHelper/Features/Library/ExerciseFigureRenderer.swift \
     tools/stick-figure/preview/Shim.swift tools/stick-figure/preview/main.swift
 /tmp/pthelper-preview PTHelper/Resources/ExerciseAnimations /tmp/pthelper-review --gifs
+# Add --dark to check the dark-mode palette; colors are read from the app's asset catalog.
 python3 -B tools/stick-figure/preview/gallery.py /tmp/pthelper-review
 ```
 
@@ -95,13 +96,19 @@ Coordinates are 0…1 with y pointing up. `farSide` (`"l"` or `"r"`) is the side
 limbs are drawn behind the body in a secondary shade. Joints: `root neck head lShoulder rShoulder lElbow rElbow lHand
 rHand lHip rHip lKnee rKnee lAnkle rAnkle`.
 
-`figureStyle` is optional and defaults to `classic`. The `fitness` style uses a lime activity figure on a
-dark stage, with slimmer rounded limbs, a tapered torso, and subtle joint markers. All bundled animations
+Both figure styles end the legs at the ankles with rounded caps; feet and toe-joint dots are not drawn.
+Foot coordinates remain in the animation data for equipment anchors, toe trails, and motion checks.
+This simplified silhouette makes foot/toe-specific movements less explicit than the anatomical version.
+
+`figureStyle` is optional and defaults to `classic`. The `fitness` style uses the app's `ptAccent` blue,
+`ptBrandSky` back limbs, and adaptive `ptBackground`, with gently rounded joint bends, a tapered torso, and subtle joint markers. All bundled animations
 opt in. Optional `cues` entries (`startFrame`, `label`) display short instructions
 in a reserved caption area beneath that figure. In `author/library.py`, set `figure_style='fitness'` and
 provide a `cues` dictionary keyed by pose or transition name; the exporter derives frame timings.
 Authored frames also include `lumbar` for the small lower-back contour change in Pelvic Tilts. Optional
 trail `resetOnCue` prevents one alphabet letter's trail from carrying into the next.
+Optional `foregroundArm` (`"l"` or `"r"`, authored as `foreground_arm`) draws a cross-body arm over the torso
+and other arm in the fitness style, preserving its existing shade; other animations keep their default layering.
 
 ## Tips
 

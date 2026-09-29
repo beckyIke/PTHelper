@@ -75,8 +75,10 @@ struct ExerciseAnimation: Decodable {
 
     let name: String
     let fps: Double
-    /// Limbs on this side are behind the body, drawn in the style's secondary shade.
+    /// Limbs on this side normally sit behind the body, drawn in the style's secondary shade.
     let farSide: Side
+    /// Optional layering override for an arm reaching across the torso; its color stays unchanged.
+    let foregroundArm: Side?
     let frames: [Pose]
     let props: [Prop]
     let glows: [Glow]
@@ -97,7 +99,7 @@ struct ExerciseAnimation: Decodable {
                          "lHip", "rHip", "lKnee", "rKnee", "lAnkle", "rAnkle"]
 
     private enum CodingKeys: String, CodingKey {
-        case name, fps, farSide, frames, props, glows, trails, face, focus, figureStyle, cues
+        case name, fps, farSide, foregroundArm, frames, props, glows, trails, face, focus, figureStyle, cues
     }
 
     init(from decoder: Decoder) throws {
@@ -105,6 +107,7 @@ struct ExerciseAnimation: Decodable {
         name = try container.decode(String.self, forKey: .name)
         fps = try container.decode(Double.self, forKey: .fps)
         farSide = try container.decodeIfPresent(Side.self, forKey: .farSide) ?? .left
+        foregroundArm = try container.decodeIfPresent(Side.self, forKey: .foregroundArm)
         let raw = try container.decode([[String: [Double]]].self, forKey: .frames)
         frames = raw.map { frame in frame.mapValues { CGPoint(x: $0[0], y: $0[1]) } }
         props = try container.decodeIfPresent([Prop].self, forKey: .props) ?? []

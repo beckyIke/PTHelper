@@ -15,6 +15,7 @@ struct ExerciseAnimationTests {
         #expect(animation.name == "Bird Dog")
         #expect(animation.fps == 30)
         #expect(animation.farSide == .right)
+        #expect(animation.foregroundArm == nil)
         #expect(animation.duration > 5)
     }
 
@@ -132,6 +133,22 @@ struct ExerciseAnimationTests {
                 #expect(frame[joint] == first[joint], "Alphabet moved \(joint) instead of only the ankle")
             }
         }
+    }
+
+    @Test func balanceDiagonalReachesAcrossTowardRaisedFoot() throws {
+        let animation = try #require(ExerciseAnimation.named("Single Leg Balance with Arm Reach"))
+        #expect(animation.foregroundArm == .left)
+        #expect(animation.farSide == .left) // Keep the reaching arm's lighter shade.
+        let cue = try #require(animation.cues.firstIndex { $0.label == "Reach across toward raised foot" })
+        let end = try #require(animation.cues.dropFirst(cue + 1).first?.startFrame)
+        let reach = animation.frames[end - 1], rest = animation.frames[0]
+        let hand = try #require(reach["lHand"])
+        let root = try #require(reach["root"])
+        let shoulder = try #require(reach["lShoulder"])
+        #expect(hand.x < root.x - 0.04)
+        #expect(hand.y < shoulder.y - 0.12)
+        #expect(reach["rAnkle"]!.y > rest["rAnkle"]!.y + 0.05)
+        #expect(reach["lAnkle"] == rest["lAnkle"])
     }
 
     @Test func headRotationKeepsFaceDirectionCues() throws {

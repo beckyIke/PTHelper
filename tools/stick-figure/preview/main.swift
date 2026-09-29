@@ -3,11 +3,12 @@ import SwiftUI
 import ImageIO
 import UniformTypeIdentifiers
 
-// preview <animation.json | animation-directory> <output-directory> [--gifs]
+// preview <animation.json | animation-directory> <output-directory> [--gifs] [--dark]
 // Uses the production renderer, including captions, props, close-ups and face-direction cues.
 @MainActor
 func snapshot(_ content: some View) throws -> CGImage {
-    let renderer = ImageRenderer(content: content.environment(\.colorScheme, .light))
+    let scheme: ColorScheme = CommandLine.arguments.contains("--dark") ? .dark : .light
+    let renderer = ImageRenderer(content: content.environment(\.colorScheme, scheme))
     renderer.scale = 1
     guard let image = renderer.cgImage else { throw CocoaError(.fileWriteUnknown) }
     return image
@@ -24,7 +25,7 @@ func stage(_ renderer: ExerciseFigureRenderer, frame: Int, width: CGFloat) -> so
 func run() throws {
     let args = CommandLine.arguments
     guard args.count >= 3 else {
-        print("Usage: preview <json | directory> <output-directory> [--gifs]")
+        print("Usage: preview <json | directory> <output-directory> [--gifs] [--dark]")
         return
     }
     let input = URL(fileURLWithPath: args[1]), output = URL(fileURLWithPath: args[2], isDirectory: true)
@@ -44,7 +45,7 @@ func run() throws {
         }
         samples = Array(Set(samples)).sorted()
         let content = VStack(alignment: .leading, spacing: 10) {
-            Text(animation.name).font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+            Text(animation.name).font(.system(size: 18, weight: .semibold)).foregroundStyle(.primary)
             HStack(alignment: .center, spacing: 10) {
                 ForEach(samples, id: \.self) { frame in
                     let width = min(230, 240 * renderer.frame.width / renderer.frame.height)

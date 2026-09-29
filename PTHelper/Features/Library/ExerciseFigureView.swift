@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Looping activity figure demonstrating an exercise, drawn live from joint data.
 /// Crops to the scene's own bounds and shows a single still pose when Reduce Motion is on.
-/// Classic figures use the app palette; fitness figures use a dedicated high-contrast stage.
+/// Both styles use the app palette; fitness figures include an adaptive background and captions.
 struct ExerciseFigureView: View {
     let animation: ExerciseAnimation
     var isPlaying = true

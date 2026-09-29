@@ -445,14 +445,20 @@ def quad_stretch():
 def calf_stretch():
     feet = {'lAnkle': ('world', (0.1, 0.12, -0.36)), 'rAnkle': ('world', (-0.1, 0.12, 0.34))}
     hands = {'lHand': ('world', (0.2, 1.3, 0.84)), 'rHand': ('world', (-0.2, 1.3, 0.84))}
-    # Keep the rear hip-to-ankle distance within a straight leg's reach, so the heel stays down.
-    upright = merge({'root': {'z': 0.0, 'y': 0.12 + math.sqrt(0.8698**2 - 0.36**2), 'pitch': 8}},
-                    LEG_HINT, {'ik': {**feet, **hands}})
-    lean = merge({'root': {'z': 0.2, 'y': 0.12 + math.sqrt(0.8698**2 - 0.56**2), 'pitch': 18}},
-                 LEG_HINT, {'ik': {**feet, **hands}}, {'glow': {'calf': 1.0}})
+    # The front foot is ahead of the hip. A shallow, torso-relative thigh hint points
+    # behind its hip–ankle line, selecting the backward-bending IK solution. Aim well forward.
+    knees_forward = both(Hip={'flex': 65}, Knee={'flex': 90})
+    upright = merge({'root': {'z': 0.0, 'pitch': 8}}, knees_forward, {'ik': {**feet, **hands}})
+    lean = merge({'root': {'z': 0.2, 'pitch': 18}}, knees_forward, {'ik': {**feet, **hands}},
+                 {'glow': {'calf': 1.0}})
+    # Follow a constant-radius arc around the fixed rear ankle on every frame.
+    # Linearly interpolating the endpoint heights shortens that leg during the lean/return.
+    def rear_leg_height(root):
+        return 0.12 + math.sqrt(0.8698**2 - (root.get('z', 0) + 0.36)**2)
     return Exercise('Calf Stretch (Gastrocnemius)', {'upright': upright, 'lean': lean},
                     seq(('upright', 0.6), ('lean', 2.5, 1.4), ('upright', 0.4, 1.4)),
                     camera=SIDE, props=[wall(0.86, 0.94)], flat_feet='lr',
+                    root_height=rear_leg_height,
                     glows=[{'name': 'calf', 'joints': ['lKnee', 'lAnkle']}])
 
 def thoracic_rotation():
@@ -526,24 +532,25 @@ def tandem_stance():
                     camera=(40, 15), flat_feet='lr')
 
 def single_leg_balance_with_arm_reach():
-    # The description specifies the arm opposite the standing leg: right arm, left support.
-    arms = {'lShoulder': {'abd': 16, 'flex': -8}, 'lElbow': {'flex': 12},
-            'rShoulder': {'abd': 12, 'flex': 8}, 'rElbow': {'flex': 24}}
+    # User clarification: reach with the arm opposite the lifted leg (left arm, right leg).
+    # Leave a small lateral gap beside the torso in the resting/balancing pose.
+    arms = {'lShoulder': {'abd': 30, 'flex': -8}, 'lElbow': {'flex': 12},
+            'rShoulder': {'abd': 36, 'flex': 8}, 'rElbow': {'flex': 24}}
     stand = merge(arms)
     lifted = merge(arms, {'rHip': {'flex': 30, 'abd': 12}, 'rKnee': {'flex': 80}})
-    fwd = merge(lifted, {'rShoulder': {'flex': 88, 'abd': 4}, 'rElbow': {'flex': 8}, 'spine': {'flex': 4}})
-    side = merge(lifted, {'rShoulder': {'flex': 0, 'abd': 88}, 'rElbow': {'flex': 8}, 'spine': {'lat': 3}})
-    # Keep the diagonal path below and beside the face, rather than obscuring the head.
-    diag = merge(lifted, {'rShoulder': {'flex': 110, 'abd': 4, 'hadd': 25}, 'rElbow': {'flex': 8}})
+    fwd = merge(lifted, {'lShoulder': {'flex': 88, 'abd': 4}, 'lElbow': {'flex': 8}, 'spine': {'flex': 4}})
+    side = merge(lifted, {'lShoulder': {'flex': 0, 'abd': 88}, 'lElbow': {'flex': 8}, 'spine': {'lat': 3}})
+    # Reach diagonally down across the midline toward the raised right foot, not overhead.
+    diag = merge(lifted, {'lShoulder': {'flex': 40, 'abd': 0, 'hadd': 90}, 'lElbow': {'flex': 8}})
     return Exercise('Single Leg Balance with Arm Reach',
                     {'stand': stand, 'lifted': lifted, 'fwd': fwd, 'side': side, 'diag': diag},
                     seq(('stand', 0.5), ('lifted', 0.55, 0.85), ('fwd', 0.8, 1.1), ('lifted', 0.4, 0.95),
                         ('side', 0.8, 1.1), ('lifted', 0.4, 0.95), ('diag', 0.8, 1.1),
                         ('lifted', 0.55, 0.95), ('stand', 0.4, 0.85)),
                     camera=(-50, 5), contacts=FEET, pins=['lBall'], flat_feet='l', far='l',
-                    figure_style='fitness',
+                    figure_style='fitness', foreground_arm='l',
                     cues={'stand': 'Stand tall', 'stand>lifted': 'Lift your right foot', 'lifted': 'Balance on your left leg',
-                          'fwd': 'Reach forward', 'side': 'Reach to the side', 'diag': 'Reach diagonally up',
+                          'fwd': 'Reach left arm forward', 'side': 'Reach left arm sideways', 'diag': 'Reach across toward raised foot',
                           'fwd>lifted': 'Return slowly', 'side>lifted': 'Return slowly', 'diag>lifted': 'Return slowly',
                           'lifted>stand': 'Lower your foot'})
 
