@@ -98,11 +98,8 @@ struct ExerciseRowView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: category?.systemImage ?? "figure.walk")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Color.ptAccent)
-                .frame(width: 40, height: 40)
-                .background(Color.ptAccent.opacity(0.15), in: .circle)
+            ExerciseIconView(exerciseName: exercise.name,
+                             fallbackSystemImage: category?.systemImage ?? "figure.walk")
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(exercise.name)

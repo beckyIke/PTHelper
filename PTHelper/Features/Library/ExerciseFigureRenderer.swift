@@ -4,6 +4,7 @@ import SwiftUI
 /// Shared by `ExerciseFigureView` and the Mac preview tool in `tools/stick-figure/`, so previews match the app.
 struct ExerciseFigureRenderer {
     let animation: ExerciseAnimation
+    var isIcon = false
     var near: Color = .ptAccent
     var far: Color = .ptBrandSky
     var propColor: Color = .primary.opacity(0.14)
@@ -27,6 +28,9 @@ struct ExerciseFigureRenderer {
     static let fitnessBackground: Color = .ptBackground
 
     var frame: CGRect {
+        if isIcon {
+            return animation.bounds.insetBy(dx: -0.065, dy: -0.065)
+        }
         var bounds = animation.bounds.insetBy(dx: -Self.margin, dy: -Self.margin)
         if animation.figureStyle == .fitness {
             let width = max(bounds.width, 0.58)
@@ -43,9 +47,12 @@ struct ExerciseFigureRenderer {
     func draw(atFrame position: Double, in canvas: inout GraphicsContext, size: CGSize) {
         let pose = animation.pose(atFrame: position)
         let frame = self.frame
-        let scale = size.width / frame.width * Self.figureScale   // points per animation unit
+        let scale = isIcon
+            ? min(size.width / frame.width, size.height / frame.height) * 0.9
+            : size.width / frame.width * Self.figureScale   // points per animation unit
+        let hasDrawing = !isIcon && animation.trails.contains { $0.drawing != nil }
         let offset = CGPoint(
-            x: (size.width - frame.width * scale) / 2,
+            x: (size.width - frame.width * scale) / 2 + (hasDrawing ? size.width * 0.14 : 0),
             y: (size.height - frame.height * scale) / 2
         )
         func map(_ v: CGPoint) -> CGPoint {
@@ -89,8 +96,14 @@ struct ExerciseFigureRenderer {
                     path.move(to: first)
                     points.dropFirst().forEach { path.addLine(to: $0) }
                 }
+                let width = (prop.width ?? 0.02) * scale
+                if prop.layer == .foreground {
+                    // Keep the band distinct where it crosses a figure of the same color.
+                    context.stroke(path, with: .color(Self.fitnessBackground), style: StrokeStyle(
+                        lineWidth: width + 0.006 * scale, lineCap: .round, lineJoin: .round))
+                }
                 context.stroke(path, with: .color(color), style: StrokeStyle(
-                    lineWidth: (prop.width ?? 0.02) * scale, lineCap: .round, lineJoin: .round))
+                    lineWidth: width, lineCap: .round, lineJoin: .round))
             case .circle:
                 if let c = prop.center?.resolve(in: pose), let r = prop.radius {
                     let center = map(c), radius = r * scale
@@ -111,11 +124,17 @@ struct ExerciseFigureRenderer {
             }
         }
 
-        for prop in animation.props where prop.layer != .betweenLegs {
+        for prop in animation.props where (prop.layer ?? .background) == .background {
             drawProp(prop, in: &canvas)
         }
         func drawBetweenLegs(_ context: inout GraphicsContext) {
             for prop in animation.props where prop.layer == .betweenLegs {
+                drawProp(prop, in: &context)
+            }
+        }
+
+        func drawForegroundProps(_ context: inout GraphicsContext) {
+            for prop in animation.props where prop.layer == .foreground {
                 drawProp(prop, in: &context)
             }
         }
@@ -132,9 +151,23 @@ struct ExerciseFigureRenderer {
             canvas.fill(Path(ellipseIn: shadow), with: .color(fitness ? Self.fitnessTint.opacity(0.07) : .primary.opacity(0.08)))
         }
 
-        // Trails (fading path of a joint over recent frames)
+        // Trails retain complete drawings when requested; motion trails otherwise fade.
         for trail in animation.trails {
             var count = min(trail.frames, animation.frames.count - 1)
+            if let drawing = trail.drawing {
+                guard position >= Double(drawing.startFrame), position < Double(drawing.endFrame) else { continue }
+                count = min(count, Int(position) - drawing.startFrame)
+                if !isIcon {
+                    // Enlarge the tracing plane beside the foot so shortened feet still teach a readable letter.
+                    let side = min(size.width * 0.25, size.height * 0.40)
+                    let center = CGPoint(x: size.width * 0.21, y: size.height * 0.42)
+                    let path = drawing.path(atFrame: position).map {
+                        CGPoint(x: center.x + $0.x * side / 2, y: center.y - $0.y * side / 2)
+                    }
+                    let color = trail.color == .secondary ? far : bandColor
+                    stroke(path, color, max(1.5, size.width * 0.012))
+                }
+            }
             if trail.resetOnCue == true, let cue = animation.cues.last(where: { Double($0.startFrame) <= position }) {
                 count = min(count, max(0, Int(position) - cue.startFrame))
             }
@@ -145,8 +178,9 @@ struct ExerciseFigureRenderer {
                 return animation.pose(atFrame: wrapped)[trail.joint].map(map)
             }.compactMap { $0 }
             for i in 1..<path.count {
-                let alpha = Double(i) / Double(path.count)
-                stroke([path[i - 1], path[i]], bandColor.opacity(alpha * 0.9), limb * 0.45)
+                let alpha = trail.fades == false ? 1 : Double(i) / Double(path.count)
+                let color = trail.color == .secondary ? far : bandColor
+                stroke([path[i - 1], path[i]], color.opacity(alpha * min(1, max(0, trail.opacity ?? 0.9))), limb * 0.45)
             }
         }
 
@@ -170,7 +204,8 @@ struct ExerciseFigureRenderer {
         }
 
         if fitness {
-            drawFitness(pose, atFrame: position, in: &canvas, size: size, scale: scale, map: map, drawBetweenLegs: drawBetweenLegs)
+            drawFitness(pose, atFrame: position, in: &canvas, size: size, scale: scale, map: map, drawBetweenLegs: drawBetweenLegs,
+                        drawForegroundProps: drawForegroundProps)
             return
         }
 
@@ -219,13 +254,15 @@ struct ExerciseFigureRenderer {
                             with: .color(far))
             }
         }
+        drawForegroundProps(&canvas)
     }
 
     /// A compact activity glyph with a tapered torso, rounded limbs and quiet joint cues.
     private func drawFitness(_ pose: ExerciseAnimation.Pose, atFrame position: Double,
                              in canvas: inout GraphicsContext, size: CGSize, scale: CGFloat,
                              map: (CGPoint) -> CGPoint,
-                             drawBetweenLegs: (inout GraphicsContext) -> Void) {
+                             drawBetweenLegs: (inout GraphicsContext) -> Void,
+                             drawForegroundProps: (inout GraphicsContext) -> Void) {
         func p(_ key: String) -> CGPoint? { pose[key].map(map) }
         func path(_ keys: [String]) -> Path {
             let points = keys.compactMap(p)
@@ -263,9 +300,13 @@ struct ExerciseFigureRenderer {
             let dot = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
             canvas.fill(dot, with: .color(color.mix(with: Self.fitnessBackground, by: 0.18)))
         }
-        func leg(_ side: String, color: Color) {
+        func leg(_ side: String, color: Color, foreground: Bool = false) {
             // Most figures end at the ankle; foot exercises retain the moving foot and toes.
-            stroke(["\(side)Hip", "\(side)Knee", "\(side)Ankle"], color: color, width: Self.fitnessLegWidth)
+            let keys = ["\(side)Hip", "\(side)Knee", "\(side)Ankle"]
+            if foreground {
+                stroke(keys, color: Self.fitnessBackground, width: Self.fitnessLegWidth + 0.008)
+            }
+            stroke(keys, color: color, width: Self.fitnessLegWidth)
             joint("\(side)Knee", color: color)
             joint("\(side)Ankle", color: color, radius: 0.005)
             if animation.showsFeet {
@@ -289,12 +330,12 @@ struct ExerciseFigureRenderer {
         let background = far
         let f = animation.farSide.rawValue, n = animation.farSide.opposite.rawValue
         let farArmInFront = animation.foregroundArm == animation.farSide
-        leg(f, color: background)
+        if animation.foregroundLeg?.rawValue != f { leg(f, color: background) }
         if !farArmInFront && !animation.armsInFront {
             arm(f, color: background, foreground: false)
         }
         drawBetweenLegs(&canvas)
-        leg(n, color: foreground)
+        if animation.foregroundLeg?.rawValue != n { leg(n, color: foreground) }
 
         if let lHip = p("lHip"), let rHip = p("rHip"), let lSh = p("lShoulder"), let rSh = p("rShoulder") {
             let top = midpoint(lSh, rSh), bottom = midpoint(lHip, rHip)
@@ -339,6 +380,10 @@ struct ExerciseFigureRenderer {
             arm(f, color: background, foreground: true)
         }
 
+        if let side = animation.foregroundLeg {
+            leg(side.rawValue, color: side == animation.farSide ? background : foreground, foreground: true)
+        }
+
         if let head = p("head"), let neck = p("neck") {
             let radius = 0.047 * scale
             let d = max(distance(neck, head), 1)
@@ -369,7 +414,9 @@ struct ExerciseFigureRenderer {
             }
         }
 
-        if let cue = animation.cue(atFrame: position) {
+        drawForegroundProps(&canvas)
+
+        if !isIcon, let cue = animation.cue(atFrame: position) {
             let captionScale = scale / Self.figureScale
             // Crop the figure above this band, including legs outside an upper-body close-up.
             canvas.fill(Path(CGRect(x: 0, y: size.height - 0.14 * captionScale,

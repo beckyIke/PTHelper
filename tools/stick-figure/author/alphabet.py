@@ -35,3 +35,27 @@ LETTERS = {
     'Y': [(-1, 1), (0, 0), (1, 1), (0, 0), (0, -1)],
     'Z': [(-1, 1), (1, 1), (-1, -1), (1, -1)],
 }
+
+
+def letter_trails(poses, timeline, fps):
+    """Readable front-on drawings driven by the same ankle angles and timing as the foot.
+
+    Keep each letter through its final hold, and lift the pen while repositioning between letters.
+    """
+    trails, frame = [], 0
+    for step, seconds in timeline:
+        count = max(1, int(round(seconds * fps)))
+        keys = step.split('>')
+        if keys[0][0] == keys[-1][0]:
+            if not trails or trails[-1]['drawing']['startFrame'] + len(trails[-1]['drawing']['points']) != frame:
+                trails.append({'joint': 'lToe', 'frames': 300, 'resetOnCue': True,
+                               'color': 'secondary', 'fades': False,
+                               'drawing': {'startFrame': frame, 'points': []}})
+            a, b = (poses[key]['lAnkle'] for key in (keys[0], keys[-1]))
+            for i in range(count):
+                w = i / count
+                trails[-1]['drawing']['points'].append([
+                    round((a['evert'] + (b['evert'] - a['evert']) * w) / 24, 5),
+                    round((a['dorsi'] + (b['dorsi'] - a['dorsi']) * w) / 22, 5)])
+        frame += count
+    return trails

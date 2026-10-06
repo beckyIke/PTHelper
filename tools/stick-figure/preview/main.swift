@@ -3,7 +3,7 @@ import SwiftUI
 import ImageIO
 import UniformTypeIdentifiers
 
-// preview <animation.json | animation-directory> <output-directory> [--gifs] [--dark]
+// preview <animation.json | animation-directory> <output-directory> [--gifs] [--dark] [--icons]
 // Uses the production renderer, including captions, props, close-ups and face-direction cues.
 @MainActor
 func snapshot(_ content: some View) throws -> CGImage {
@@ -18,14 +18,14 @@ func snapshot(_ content: some View) throws -> CGImage {
 func stage(_ renderer: ExerciseFigureRenderer, frame: Int, width: CGFloat) -> some View {
     Canvas { context, size in
         renderer.draw(atFrame: Double(frame), in: &context, size: size)
-    }.frame(width: width, height: width * renderer.frame.height / renderer.frame.width)
+    }.frame(width: width, height: renderer.isIcon ? width : width * renderer.frame.height / renderer.frame.width)
 }
 
 @MainActor
 func run() throws {
     let args = CommandLine.arguments
     guard args.count >= 3 else {
-        print("Usage: preview <json | directory> <output-directory> [--gifs] [--dark]")
+        print("Usage: preview <json | directory> <output-directory> [--gifs] [--dark] [--icons]")
         return
     }
     let input = URL(fileURLWithPath: args[1]), output = URL(fileURLWithPath: args[2], isDirectory: true)
@@ -35,8 +35,17 @@ func run() throws {
     var rows: [AnyView] = []
     for file in files {
         let animation = try JSONDecoder().decode(ExerciseAnimation.self, from: Data(contentsOf: file))
-        let renderer = ExerciseFigureRenderer(animation: animation)
+        let renderer = ExerciseFigureRenderer(animation: animation, isIcon: args.contains("--icons"))
         let slug = file.deletingPathExtension().lastPathComponent
+        if renderer.isIcon {
+            rows.append(AnyView(VStack(spacing: 8) {
+                stage(renderer, frame: 0, width: 48)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                Text(animation.name).font(.system(size: 11)).foregroundStyle(.primary)
+                    .multilineTextAlignment(.center).frame(height: 32, alignment: .top)
+            }.frame(width: 124, height: 100)))
+            continue
+        }
         var samples = [0, animation.stillFrame]
         let starts = animation.cues.map(\.startFrame) + [animation.frames.count]
         let phases = animation.cues.indices.map { Int(Double(starts[$0]) + Double(starts[$0 + 1] - starts[$0]) * 0.65) }
@@ -72,6 +81,19 @@ func run() throws {
             guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
         }
         print("Reviewed preview: \(animation.name)")
+    }
+    if args.contains("--icons") {
+        let image = try snapshot(VStack(spacing: 12) {
+            ForEach(Array(stride(from: 0, to: rows.count, by: 6)), id: \.self) { start in
+                HStack(spacing: 12) {
+                    ForEach(start..<min(start + 6, rows.count), id: \.self) { rows[$0] }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }.padding(20).background(ExerciseFigureRenderer.fitnessBackground))
+        try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
+            .write(to: output.appendingPathComponent("exercise-icons.png"))
+        print("Reviewed \(rows.count) exercise icons")
+        return
     }
     for start in stride(from: 0, to: rows.count, by: 6) {
         let group = Array(rows[start..<min(start + 6, rows.count)])

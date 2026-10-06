@@ -46,11 +46,11 @@ struct ExerciseAnimation: Decodable {
         }
     }
 
-    /// Scenery with optional placement between the far and near legs.
+    /// Scenery with optional placement between the legs or in front of the figure.
     struct Prop: Decodable {
         enum Kind: String, Decodable { case line, circle, rect }
         enum Style: String, Decodable { case prop, band, strap, towel }
-        enum Layer: String, Decodable { case background, betweenLegs }
+        enum Layer: String, Decodable { case background, betweenLegs, foreground }
         let layer: Layer?
         let type: Kind
         let style: Style?
@@ -68,11 +68,35 @@ struct ExerciseAnimation: Decodable {
         let intensity: [Double]
     }
 
-    /// The recent path of a joint, drawn as a fading line (e.g. the toe in Ankle Alphabet).
+    /// A joint path, optionally retained with an enlarged drawing for movements such as Ankle Alphabet.
     struct Trail: Decodable {
+        enum Tint: String, Decodable { case accent, secondary }
+        /// A front-on view of a small tracing movement, synchronized to the animation frames.
+        struct Drawing: Decodable {
+            let startFrame: Int
+            let points: [[Double]] // Coordinates in a [-1, 1] square, y pointing up.
+            var endFrame: Int { startFrame + points.count }
+
+            func path(atFrame position: Double) -> [CGPoint] {
+                let elapsed = position - Double(startFrame)
+                guard elapsed >= 0, position < Double(endFrame), !points.isEmpty else { return [] }
+                let index = Int(elapsed)
+                var path = points.prefix(index + 1).map { CGPoint(x: $0[0], y: $0[1]) }
+                if index + 1 < points.count {
+                    let w = elapsed - Double(index), a = points[index], b = points[index + 1]
+                    path.append(CGPoint(x: a[0] + (b[0] - a[0]) * w, y: a[1] + (b[1] - a[1]) * w))
+                }
+                return path
+            }
+        }
+        let color: Tint?
+        let fades: Bool?
+        let drawing: Drawing?
         let joint: String
         let frames: Int
         let resetOnCue: Bool?
+        /// Optional trail strength; omitted values retain the default visibility.
+        let opacity: Double?
     }
 
     let name: String
@@ -81,6 +105,8 @@ struct ExerciseAnimation: Decodable {
     let farSide: Side
     /// Optional layering override for an arm reaching across the torso; its color stays unchanged.
     let foregroundArm: Side?
+    /// Optional fitness-style layering for a crossed leg in front of the torso and arms.
+    let foregroundLeg: Side?
     /// Place both arms over the torso, preserving the far arm underneath the near arm.
     let armsInFront: Bool
     /// Feet are visible only in exercises that demonstrate ankle/toe movement.
@@ -95,7 +121,7 @@ struct ExerciseAnimation: Decodable {
     let focus: [String]
     let figureStyle: FigureStyle
     let cues: [Cue]
-    /// Cached once when loading: the full A–Z animation has thousands of frames.
+    /// Cached once when loading to avoid rescanning every frame during playback.
     let bounds: CGRect
 
     var duration: TimeInterval { Double(frames.count) / fps }
@@ -105,7 +131,7 @@ struct ExerciseAnimation: Decodable {
                          "lHip", "rHip", "lKnee", "rKnee", "lAnkle", "rAnkle"]
 
     private enum CodingKeys: String, CodingKey {
-        case name, fps, farSide, foregroundArm, armsInFront, showsFeet, frames, props, glows, trails, face, focus, figureStyle, cues
+        case name, fps, farSide, foregroundArm, foregroundLeg, armsInFront, showsFeet, frames, props, glows, trails, face, focus, figureStyle, cues
     }
 
     init(from decoder: Decoder) throws {
@@ -114,6 +140,7 @@ struct ExerciseAnimation: Decodable {
         fps = try container.decode(Double.self, forKey: .fps)
         farSide = try container.decodeIfPresent(Side.self, forKey: .farSide) ?? .left
         foregroundArm = try container.decodeIfPresent(Side.self, forKey: .foregroundArm)
+        foregroundLeg = try container.decodeIfPresent(Side.self, forKey: .foregroundLeg)
         armsInFront = try container.decodeIfPresent(Bool.self, forKey: .armsInFront) ?? false
         showsFeet = try container.decodeIfPresent(Bool.self, forKey: .showsFeet) ?? false
         let raw = try container.decode([[String: [Double]]].self, forKey: .frames)
@@ -212,9 +239,19 @@ struct ExerciseAnimation: Decodable {
     /// The animation for an exercise, or nil if none is bundled. Results are cached.
     static func named(_ exerciseName: String, in bundle: Bundle = .main) -> ExerciseAnimation? {
         let resource = resourceName(for: exerciseName)
+        return load(resource: resource, subdirectory: "ExerciseAnimations", in: bundle)
+    }
+
+    /// A compact still pose for list icons, loaded without decoding the full animation.
+    static func icon(named exerciseName: String, in bundle: Bundle = .main) -> ExerciseAnimation? {
+        let resource = "icon-" + resourceName(for: exerciseName)
+        return load(resource: resource, subdirectory: "ExerciseAnimations/Icons", in: bundle)
+    }
+
+    private static func load(resource: String, subdirectory: String, in bundle: Bundle) -> ExerciseAnimation? {
         if let cached = cache[resource] { return cached }
         let url = bundle.url(forResource: resource, withExtension: "json")
-            ?? bundle.url(forResource: resource, withExtension: "json", subdirectory: "ExerciseAnimations")
+            ?? bundle.url(forResource: resource, withExtension: "json", subdirectory: subdirectory)
         let animation = url.flatMap { try? Data(contentsOf: $0) }
             .flatMap { try? JSONDecoder().decode(ExerciseAnimation.self, from: $0) }
         cache[resource] = animation

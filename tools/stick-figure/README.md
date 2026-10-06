@@ -32,20 +32,26 @@ swiftc -O -o /tmp/pthelper-preview PTHelper/Models/ExerciseAnimation.swift \
     PTHelper/Features/Library/ExerciseFigureRenderer.swift \
     tools/stick-figure/preview/Shim.swift tools/stick-figure/preview/main.swift
 /tmp/pthelper-preview PTHelper/Resources/ExerciseAnimations /tmp/pthelper-review --gifs
+/tmp/pthelper-preview PTHelper/Resources/ExerciseAnimations/Icons /tmp/pthelper-icons --icons
 # Add --dark to check the dark-mode palette; colors are read from the app's asset catalog.
 python3 -B tools/stick-figure/preview/gallery.py /tmp/pthelper-review
 ```
 
 To add an exercise: write a function in `author/library.py` (copy the closest existing one), add it to `ALL`,
 build, and check the preview against the exercise's written description. Name must match the library exactly.
+The build also writes `Icons/icon-<exercise-name>.json` beside the animations. These compact resources contain
+one full-body working pose and its equipment, without captions, trails or glows. `ExerciseRowView` displays them as
+static 48-point vector icons with the same renderer and adaptive colors as the detail animation. Custom
+exercises without an icon use their category symbol. Rebuild after changing an animation to refresh its icon.
 `rig.py` documents the angle conventions (e.g. shoulder `flex` = arm forward/up, knee `flex` = heel to buttock).
 `cues.py` supplies phase instructions; exercises with dynamic sequences supply their own cues. The full
 description audit is in [DESCRIPTION_AUDIT.md](DESCRIPTION_AUDIT.md).
 
 Explicit 2–5 second holds are demonstrated at their stated duration. Long timed exercises show a shorter
-representative hold; the animation is not the workout timer. Ankle Alphabet traces all 26 letters at a readable
-pace (~95 seconds), with a fresh trail for each letter. Bounds are cached at decode time so the long sequence
-does not require rescanning every frame during playback.
+representative hold; the animation is not the workout timer. Ankle Alphabet demonstrates A, B and C in a ~15-second loop. Each letter is held for 1.25 seconds,
+with a fresh light-blue trail and a larger front-on drawing beside the foot. The drawing uses the same
+ankle angles and frame timings; repositioning between letters leaves no connecting stroke. Bounds are
+cached at decode time so playback does not require rescanning every frame.
 
 ## Video pipeline
 
@@ -108,15 +114,33 @@ provide a `cues` dictionary keyed by pose or transition name; the exporter deriv
 Authored frames include `lumbar` for optional lower-back contours; Pelvic Tilts keeps it aligned with a straight torso.
 Face-enabled animations also export `lEye` and `rEye` to orient the paired eye markers. Optional
 trail `resetOnCue` prevents one alphabet letter's trail from carrying into the next.
+A trail's optional `opacity` makes the band-rotation hand trails subtle. Optional `color: "secondary"`
+uses the lighter limb shade, and `fades: false` retains the complete trace. A `drawing` supplies its
+`startFrame` and per-frame `points` in a [-1, 1] square for an enlarged, synchronized tracing-plane view.
+Its frame range also hides the toe trail while repositioning between letters.
 Optional `foregroundArm` (`"l"` or `"r"`, authored as `foreground_arm`) draws a cross-body arm over the torso
 and other arm in the fitness style, preserving its existing shade. `armsInFront` (`arms_in_front`)
 places both arms over the torso with the far arm underneath the near arm, for crossed-chest poses.
 A prop's optional `layer: "betweenLegs"` places the Short Arc Quads towel over the far leg and beneath the near leg.
+`layer: "foreground"` keeps the internal/external rotation bands in front of the figure, with a fine outline
+so they remain visible across the torso and limbs.
+`foregroundLeg` (`foreground_leg`) keeps the crossed right leg visible over the torso and arms in Piriformis Stretch.
 All layering and foot-visibility options default to the existing behavior when absent.
+
+Piriformis Stretch demonstrates knee opening, ankle crossing, grasping the supporting thigh, then pulling and
+holding the figure four. The band-rotation exercises use close upper-body views, fixed side anchors, and short
+hand trails; the elbow stays tucked at 90° while the forearm sweeps horizontally.
+External Rotation uses `arm_spacing` to move each whole arm outward horizontally after projection,
+preserving the level shoulders, elbow bend and rotation path. It defaults to zero for other exercises.
 
 Bird Dog and Donkey Kicks use shorter `arm_length` proportions and gently flexed elbows so hands, knees,
 and shins share the floor. Step Ups uses `forward_knees` to keep the IK bend on the forward side.
 `ik_poles` explicitly controls bend direction where a grasp or support requires it.
+Single Leg Balance with Arm Reach uses `body_length_scale=0.75` for 25% shorter arms, legs and torso.
+The export step applies the same 25% shortening to all other figures and scales their equipment positions
+and dimensions together, keeping support contacts and joint angles intact. It preserves head and neck size
+and does not apply the reduction again to Single Leg Balance. Exercises with visible feet have 50% shorter
+heel-to-toe lengths; Heel Raises keeps the balls of both feet planted. Row icons use these exported proportions.
 
 ## Tips
 

@@ -103,7 +103,7 @@ def root_transform(c):
     return R, (g('x'), g('y'), g('z'))
 
 
-def forward_kinematics(pose, arm_length=0.29):
+def forward_kinematics(pose, arm_length=0.29, body_length_scale=1.0):
     R0, t = root_transform(pose.get('root', {}))
     acc, pos = {'root': R0}, {'root': t}
     for bone, parent, rest, joint in BONES:
@@ -113,6 +113,11 @@ def forward_kinematics(pose, arm_length=0.29):
         acc[bone] = R
         if bone.endswith(('Elbow', 'Hand')):
             rest = mul(rest, arm_length / LENGTH[bone])
+        elif bone.endswith(('Knee', 'Ankle')):
+            rest = mul(rest, body_length_scale)
+        elif bone in ('chest', 'lShoulder', 'rShoulder'):
+            # Shorten torso height without narrowing the shoulders or changing the neck/head.
+            rest = (rest[0], rest[1] * body_length_scale, rest[2])
         pos[bone] = add(pos[parent], mv(R, rest))
     for side, x in [('l', 0.052), ('r', -0.052)]:
         pos[side + 'Eye'] = add(pos['head'], mv(acc['head'], (x, 0.025, 0.087)))
@@ -221,7 +226,8 @@ class Exercise:
     def __init__(self, name, poses, timeline, camera=(90, 0), contacts=(), pins=(), props=(), glows=(),
                  face=False, trails=(), fps=30, flat_feet=(), focus=(), linear=False, far=None,
                  figure_style='fitness', cues=None, joined_feet=(), root_height=None, foreground_arm=None, arms_in_front=False,
-                 shows_feet=False, arm_length=0.29, ik_poles=None, forward_knees=False):
+                 shows_feet=False, arm_length=0.29, ik_poles=None, forward_knees=False, foreground_leg=None,
+                 arm_spacing=0.0, body_length_scale=1.0):
         self.name, self.poses, self.timeline = name, poses, timeline
         self.camera, self.contacts, self.pins = camera, contacts, pins
         self.props, self.glows, self.face, self.trails, self.fps = props, glows, face, trails, fps
@@ -231,9 +237,12 @@ class Exercise:
         self.far = far               # force which side is drawn as the far side ('l' or 'r')
         self.figure_style = figure_style
         self.foreground_arm = foreground_arm  # keep a cross-body arm visible without changing its side's shade
+        self.foreground_leg = foreground_leg  # keep a crossed leg visible over torso and arms
         self.arms_in_front = arms_in_front  # both arms over torso, far arm under near arm
         self.shows_feet = shows_feet
-        self.arm_length = arm_length
+        self.body_length_scale = body_length_scale  # arm/leg lengths and torso height; head/neck/feet retain their size
+        self.arm_length = arm_length * body_length_scale
+        self.arm_spacing = arm_spacing  # outward horizontal offset per arm, in projected metres
         self.forward_knees = forward_knees
         self.ik_poles = ik_poles or {}  # explicit world-space bend direction for an exercise
         self.cues = cues or {}        # pose/transition name → short movement instruction
@@ -244,7 +253,7 @@ class Exercise:
     def _solve(self, pose, base):
         if self.root_height is not None:
             pose = merge(pose, {'root': {'y': self.root_height(pose.get('root', {}))}})
-        pos, acc = forward_kinematics(pose, self.arm_length)
+        pos, acc = forward_kinematics(pose, self.arm_length, self.body_length_scale)
         forward = mv(acc['root'], (0, 0, 1))
         pos = {k: add(v, (0, self.ground, 0)) for k, v in pos.items()}
         if self.pins and base is not None:
@@ -263,7 +272,8 @@ class Exercise:
             fallback = self.ik_poles.get(end, fallback)
             # An explicit pole also supplies the hint; it must not inherit a reversed FK elbow.
             hint = add(pos[upper], fallback) if end in self.ik_poles else pos[middle]
-            l1, l2 = (self.arm_length, self.arm_length) if 'Hand' in end else (LENGTH[middle], LENGTH[end])
+            l1, l2 = (self.arm_length, self.arm_length) if 'Hand' in end else (
+                LENGTH[middle] * self.body_length_scale, LENGTH[end] * self.body_length_scale)
             pos[middle], pos[end] = two_bone(pos[upper], hint, goal, l1, l2, fallback,
                                               enforce_bend=(self.forward_knees and 'Ankle' in end) or end in self.ik_poles)
             for j, offset in zip(foot_joints, foot):
@@ -338,6 +348,48 @@ class Exercise:
 
     # ------------------------------------------------------------ projection & export
 
+    @property
+    def display_scale(self):
+        # Single Leg Balance already has shorter authored segments; do not shorten them twice.
+        return 0.75 / self.body_length_scale
+
+    def _display_pose(self, pose):
+        """Shorten the solved figure and its scene together, preserving contacts and joint angles."""
+        scale = self.display_scale
+        if scale == 1 and not self.shows_feet:
+            return pose
+        result = {joint: mul(point, scale) for joint, point in pose.items()}
+        # Keep the neck and head at their existing size above the shorter torso.
+        result['neck'] = add(result['chest'], sub(pose['neck'], pose['chest']))
+        result['head'] = add(result['neck'], sub(pose['head'], pose['neck']))
+        for joint in ('nose', 'lEye', 'rEye'):
+            if joint in pose:
+                result[joint] = add(result['head'], sub(pose[joint], pose['head']))
+        if self.shows_feet:
+            for side in 'lr':
+                ankle, heel, ball, toe = (side + name for name in ('Ankle', 'Heel', 'Ball', 'Toe'))
+                forward = unit(sub(pose[ball], pose[heel]))
+                for joint in (heel, ball):
+                    offset = sub(pose[joint], pose[ankle])
+                    along = mul(forward, dot(offset, forward))
+                    # Halve heel-to-ball length while keeping the sole's height for flat feet.
+                    result[joint] = add(result[ankle], add(mul(sub(offset, along), scale), mul(along, 0.5)))
+                result[toe] = add(result[ball], mul(sub(pose[toe], pose[ball]), 0.5))
+        return result
+
+    def display_frames(self):
+        base = self._display_pose(self.base)
+        frames = []
+        for frame in self.frames3d:
+            pose = self._display_pose(frame)
+            if self.shows_feet and self.pins:
+                # Heel Raises pivots around planted balls of the feet after shortening them.
+                offsets = [sub(base[joint], pose[joint]) for joint in self.pins]
+                shift = mul(tuple(map(sum, zip(*offsets))), 1 / len(offsets))
+                pose = {joint: add(point, shift) for joint, point in pose.items()}
+            frames.append(pose)
+        return frames
+
     def project(self, p):
         yaw, pitch = self.camera
         cy, sy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
@@ -349,9 +401,18 @@ class Exercise:
 
     def export(self, path, span=2.4):
         joints = EXPORT + (['lEye', 'rEye'] if self.face else [])
-        frames2d = [{j: self.project(f[j])[0] for j in joints} for f in self.frames3d]
+        display_frames = self.display_frames()
+        frames2d = [{j: self.project(f[j])[0] for j in joints} for f in display_frames]
+        if self.arm_spacing:
+            # Translate each complete arm so its bend, height and motion stay unchanged.
+            left_direction = 1 if frames2d[0]['lShoulder'][0] >= frames2d[0]['rShoulder'][0] else -1
+            for frame in frames2d:
+                for side, direction in [('l', left_direction), ('r', -left_direction)]:
+                    for joint in ('Shoulder', 'Elbow', 'Hand'):
+                        x, y = frame[side + joint]
+                        frame[side + joint] = (x + direction * self.arm_spacing, y)
         # Far side = the side whose limbs sit farther from the camera on average.
-        depth = {s: sum(self.project(f[s + j])[1] for f in self.frames3d for j in ('Hip', 'Knee', 'Ankle', 'Shoulder', 'Elbow', 'Hand'))
+        depth = {s: sum(self.project(f[s + j])[1] for f in display_frames for j in ('Hip', 'Knee', 'Ankle', 'Shoulder', 'Elbow', 'Hand'))
                  for s in 'lr'}
         far = self.far or ('l' if depth['l'] < depth['r'] - 1e-6 else 'r')
 
@@ -388,6 +449,7 @@ class Exercise:
         if self.trails: data['trails'] = [dict(t) for t in self.trails]
         if self.figure_style: data['figureStyle'] = self.figure_style
         if self.foreground_arm: data['foregroundArm'] = self.foreground_arm
+        if self.foreground_leg: data['foregroundLeg'] = self.foreground_leg
         if self.arms_in_front: data['armsInFront'] = True
         if self.shows_feet: data['showsFeet'] = True
         if self.cues:
@@ -405,19 +467,21 @@ class Exercise:
         """World-space prop → 2D (points may reference joints by name, or 'base:<joint>' for its base position)."""
         spec = dict(spec)
         extent = []
+        display_base = self._display_pose(self.base)
         def point(p):
             if isinstance(p, tuple) and p and p[0] == 'base':   # ('base', joint, offset)
-                q = self.project(add(self.base[p[1]], p[2] if len(p) > 2 else (0, 0, 0)))[0]
+                offset = mul(p[2], self.display_scale) if len(p) > 2 else (0, 0, 0)
+                q = self.project(add(display_base[p[1]], offset))[0]
                 extent.append(q)
                 return q
             if isinstance(p, str) and p.startswith('base:'):
                 name, _, off = p[5:].partition('+')
-                q = self.project(self.base[name])[0]
+                q = self.project(display_base[name])[0]
                 extent.append(q)
                 return q
             if isinstance(p, str):
                 return p
-            q = self.project(p)[0]
+            q = self.project(mul(p, self.display_scale))[0]
             extent.append(q)
             return q
         if 'points' in spec:
@@ -426,7 +490,8 @@ class Exercise:
             spec['center'] = point(spec['center'])
         if 'box' in spec:   # axis-aligned 3D box → its projected 2D bounding rect
             (x0, y0, z0), (x1, y1, z1) = spec.pop('box')
-            corners = [self.project((x, y, z))[0] for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
+            corners = [self.project(mul((x, y, z), self.display_scale))[0]
+                       for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
             xs, ys = [c[0] for c in corners], [c[1] for c in corners]
             spec['rect'] = (min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
             extent += corners

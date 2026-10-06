@@ -20,8 +20,8 @@ Explicit two-second holds and the five-second minimum for contractions are shown
 | Glute Bridges | Supine with bent knees and fixed feet; corrected shoulder–hip–knee alignment at the top. |
 | Side-Lying Hip Abduction | Stacked hips, straight legs, top leg lifts approximately 45° without turning the pelvis. |
 | Donkey Kicks | Hands/knee support and a flat back; moving knee stays bent 90°, foot lifts toward ceiling. |
-| External Rotation with Band | Elbow at side and bent 90°; forearm rotates outward against an anchored band. |
-| Internal Rotation with Band | Elbow at side and bent 90°; forearm rotates inward across body against an anchored band. |
+| External Rotation with Band | Upper-body close-up with the elbow fixed at 90°; outward horizontal forearm rotation, visible opposite-side anchor, and faint hand trail. |
+| Internal Rotation with Band | Upper-body close-up with the elbow fixed at 90°; inward horizontal rotation across the abdomen, visible working-side anchor, and faint hand trail. |
 | Shoulder Rows | Both hands pull bands toward mid-torso, elbows stay close, shoulder blades retract. |
 | Scapular Retraction | Removed deliberate arm swing and trunk extension; shoulder blades retract with relaxed arms, hold five seconds. |
 | Heel Raises | Toes remain planted while heels and body rise; pause, then lower slowly. |
@@ -35,7 +35,7 @@ Explicit two-second holds and the five-second minimum for contractions are shown
 | Hamstring Stretch | Supine, strap from hands around raised foot, knee stays straight, gentle hold and release. |
 | Quad Stretch | Wall support, bend knee and grasp ankle, upright trunk; grasp now eases in/out without snapping. |
 | Hip Flexor Stretch | Half-kneeling, forward foot fixed, hips glide forward, trunk upright; improved rear-foot orientation. |
-| Piriformis Stretch | Right ankle remains over left knee while hands draw the supporting thigh toward chest. |
+| Piriformis Stretch | Overhead diagonal view shows the right knee opening, ankle crossing over the left knee, thigh grasp, and pull/hold. The crossed leg remains visible over the torso and arms. |
 | Calf Stretch (Gastrocnemius) | Wall support, rear knee stays straight and heel fixed while hips/trunk move forward. |
 | IT Band Stretch | Right foot behind left; trunk leans left while right hip moves outward. |
 | Thoracic Rotation | Seated with feet flat and arms crossed; upper body turns both ways with holds and stable pelvis. |
@@ -44,7 +44,7 @@ Explicit two-second holds and the five-second minimum for contractions are shown
 | Single Leg Stance | Nearby support, small foot lift and minimal sway, controlled return. Optional eyes-closed progression is not depicted. |
 | Tandem Stance | Heel-to-toe feet in one line; holds with each foot in front, controlled stepping transitions. |
 | Single Leg Balance with Arm Reach | Per user clarification, “opposite arm” means opposite the lifted leg: left arm reaches with the right leg lifted and left leg supporting. Forward and sideways reaches, then diagonally down across the body toward the raised foot; the reaching arm stays visible over the torso in its lighter shade. |
-| Ankle Alphabet | Expanded A–C to all A–Z; only the ankle moves while leg is suspended; letter labels and resetting toe trail. |
+| Ankle Alphabet | Demonstrates A–C with a suspended, stationary leg; a larger light-blue tracing-plane view follows the ankle angles, holds each completed letter, and resets between letters. |
 | Knee Flexion/Extension | Seated with stable thigh, full extension then comfortable flexion; chair supports the seated figure. |
 | Cervical Range of Motion | Seated, look up/down, turn left/right, tilt both ways; face marker retained in fitness renderer. |
 | Shoulder Pendulum | Opposite hand supported on table, relaxed hanging arm, small circles and side-to-side movement. |
@@ -57,7 +57,7 @@ Explicit two-second holds and the five-second minimum for contractions are shown
 - Production SwiftUI renderer contact sheets for all 41 animations, including light-mode prop contrast,
   close-up clipping, caption wrapping, and depth ordering. Animated GIFs can be regenerated with the preview tool.
 - `author/test_library.py`: 3D description-level checks for limb lengths, loop seams, fixed supports,
-  contraction timing, opposite limbs, raise height, bridge alignment, plank support, and ankle-only A–Z motion.
+  contraction timing, opposite limbs, raise height, bridge alignment, plank support, and ankle-only A–C motion.
 - `PTHelperTests/ExerciseAnimationTests.swift`: bundled coverage, playback/interpolation, loop seams,
   frame integrity, fitness metadata, cue order, complete alphabet, and face-direction data.
 

@@ -7,7 +7,7 @@ loop stays watchable; the glow pulses during holds to show the muscle is working
 """
 import math
 from rig import Exercise, both, merge
-from alphabet import LETTERS
+from alphabet import LETTERS, letter_trails
 
 SIDE = (78, 6)  # Slight three-quarter view keeps both limbs distinguishable.
 T_R, L_R, F_R = 0.145, 0.075, 0.06          # torso, limb and foot radii (m)
@@ -202,19 +202,22 @@ def hip_flexor_stretch():
                     camera=SIDE, contacts=[('lKnee', L_R), ('rHeel', F_R), ('rBall', F_R)], flat_feet='r',
                     glows=[{'name': 'flexor', 'joints': ['lHip']}])
 
-PIRI_CAMERA = (120, 30)
 EVERT_CAMERA = (30, 30)
 
 def piriformis_stretch():
-    hands = {'lHand': ('between', 'lHip', 'lKnee', 0.8, (0, 0.06, 0)), 'rHand': ('between', 'lHip', 'lKnee', 0.8, (0, 0.06, 0))}
-    cross = merge(SUPINE, {'lHip': {'flex': 60}, 'lKnee': {'flex': 105}},
-                  {'rHip': {'flex': 70, 'abd': 35, 'rot': 45}, 'rKnee': {'flex': 95}},
-                  {'ik': {'rAnkle': ('joint', 'lKnee', (0, 0.09, 0)), **hands}})
-    pull = merge(cross, {'lHip': {'flex': 100}, 'rHip': {'flex': 105, 'abd': 35, 'rot': 45}, 'glow': {'glute': 1.0}})
-    pull['ik'] = dict(cross['ik'])
-    return Exercise('Piriformis Stretch', {'cross': cross, 'pull': pull},
-                    seq(('cross', 0.6), ('pull', 2.5, 1.4), ('cross', 0.4, 1.4)),
-                    camera=PIRI_CAMERA, contacts=LYING + [('lHeel', F_R)],
+    rest = merge(SUPINE, both(Hip={'flex': 60}, Knee={'flex': 105}, Shoulder={'abd': 10}))
+    opened = merge(rest, {'rHip': {'flex': 70, 'abd': 35, 'rot': 45}, 'rKnee': {'flex': 95}})
+    contact = {'rAnkle': ('joint', 'lKnee', (0, 0.075, 0))}
+    cross = merge(opened, {'ik': contact})
+    hands = {s + 'Hand': ('between', 'lHip', 'lKnee', 0.5,
+                          (-0.055 if s == 'l' else 0.055, -0.04, 0.05)) for s in 'lr'}
+    grasp = merge(cross, {'ik': {**contact, **hands}})
+    pull = merge(grasp, {'lHip': {'flex': 95}, 'rHip': {'flex': 105}, 'glow': {'glute': 1.0}})
+    return Exercise('Piriformis Stretch', {'rest': rest, 'open': opened, 'cross': cross, 'grasp': grasp, 'pull': pull},
+                    seq(('rest', 0.7), ('open', 0.5, 1.2), ('cross', 0.7, 1.0), ('grasp', 0.4, 0.8),
+                        ('pull', 2.5, 1.5), ('grasp', 0.3, 1.5), ('cross', 0.2, 0.6),
+                        ('open', 0, 0.9), ('rest', 0.4, 1.0)),
+                    camera=(145, 50), contacts=LYING + [('lHeel', F_R)], far='l', foreground_leg='r',
                     glows=[{'name': 'glute', 'joints': ['rHip']}])
 
 def it_band_stretch():
@@ -251,22 +254,43 @@ def hip_circles():
 
 # ------------------------------------------------------------------ shoulder
 
+def rotation_band(anchor):
+    # A short, fixed upright and attachment point make the direction of resistance visible.
+    x, y, z = anchor
+    return [line([(x, y - 0.12, z), (x, y + 0.12, z)], width=0.045, style='prop'),
+            {'type': 'circle', 'center': anchor, 'radius': 0.025, 'style': 'prop'},
+            {**line([anchor, 'lHand'], width=0.018), 'layer': 'foreground'}]
+
+
 def external_rotation_with_band():
-    base = merge(ARMS_DOWN, {'lShoulder': {'abd': 4, 'rot': 0}, 'lElbow': {'flex': 90}})
-    out = merge(base, {'lShoulder': {'abd': 4, 'rot': 65}, 'glow': {'cuff': 1.0}})
-    band = line([(-0.4, 1.05, 0.42), 'lHand'], width=0.022)
+    # Level the resting shoulder in this view; counter-rotate its arm to keep it hanging naturally.
+    right_scap_elevation = -23.6
+    base = merge(ARMS_DOWN, {'lShoulder': {'abd': 0, 'rot': 0}, 'lElbow': {'flex': 90},
+                             'rScap': {'elev': right_scap_elevation},
+                             'rShoulder': {'abd': 6 - right_scap_elevation}})
+    out = merge(base, {'lShoulder': {'rot': 65}, 'glow': {'cuff': 1.0}})
     return Exercise('External Rotation with Band', {'in': base, 'out': out},
-                    seq(('in', 0.5), ('out', 0.4, 1.1), ('in', 0.3, 1.4)),
-                    camera=(25, 40), contacts=FEET, flat_feet='lr', props=[band],
+                    seq(('in', 0.7), ('out', 0.7, 1.5), ('in', 0.4, 1.8)),
+                    # A slightly lower view keeps the tucked elbow below the forward hand.
+                    camera=(-35, -20), foreground_arm='l', arm_spacing=0.06,
+                    contacts=FEET, flat_feet='lr', focus=UPPER_BODY,
+                    props=rotation_band((-0.65, 1.14, 0.38)),
+                    trails=[{'joint': 'lHand', 'frames': 24, 'resetOnCue': True, 'opacity': 0.28}],
                     glows=[{'name': 'cuff', 'joints': ['lShoulder']}])
 
+
 def internal_rotation_with_band():
-    base = merge(ARMS_DOWN, {'lShoulder': {'abd': 4, 'rot': 35}, 'lElbow': {'flex': 90}})
-    across = merge(base, {'lShoulder': {'abd': 4, 'rot': -60}, 'glow': {'cuff': 1.0}})
-    band = line([(0.62, 1.05, 0.32), 'lHand'], width=0.022)
+    # Level the resting shoulder in this view; counter-rotate its arm to keep it hanging naturally.
+    right_scap_elevation = -36.65
+    base = merge(ARMS_DOWN, {'lShoulder': {'abd': 0, 'rot': 0}, 'lElbow': {'flex': 90},
+                             'rScap': {'elev': right_scap_elevation},
+                             'rShoulder': {'abd': 6 - right_scap_elevation}})
+    across = merge(base, {'lShoulder': {'rot': -60}, 'glow': {'cuff': 1.0}})
     return Exercise('Internal Rotation with Band', {'out': base, 'in': across},
-                    seq(('out', 0.5), ('in', 0.4, 1.1), ('out', 0.3, 1.4)),
-                    camera=(25, 40), contacts=FEET, flat_feet='lr', props=[band],
+                    seq(('out', 0.7), ('in', 0.7, 1.5), ('out', 0.4, 1.8)),
+                    camera=(35, 30), contacts=FEET, flat_feet='lr', focus=UPPER_BODY,
+                    props=rotation_band((0.75, 1.14, 0.38)),
+                    trails=[{'joint': 'lHand', 'frames': 24, 'resetOnCue': True, 'opacity': 0.28}],
                     glows=[{'name': 'cuff', 'joints': ['lShoulder']}])
 
 def shoulder_rows():
@@ -318,7 +342,7 @@ def shoulder_pendulum():
     steps = [('n', 0.3), ('c0', 0, 0.35)] + circle + circle + [('n', 0, 0.35), ('sL', 0, 0.6), ('sR', 0, 0.9),
                                                            ('sL', 0, 0.9), ('n', 0.2, 0.6)]
     return Exercise('Shoulder Pendulum', poses, seq(*steps), camera=(50, 15), props=[table, table_leg],
-                    flat_feet='lr', linear=True)
+                    flat_feet='lr', linear=True, forward_knees=True)
 
 def shoulder_circles():
     poses = {}
@@ -377,17 +401,23 @@ def towel_scrunches():
 def ankle_alphabet():
     base = merge(SEATED, {'lHip': {'flex': 90}, 'lKnee': {'flex': 0}}, HANDS_ON_THIGHS)
     poses, steps, cues = {}, [], {}
-    for letter, points in LETTERS.items():
+    for letter in "ABC":
+        points = LETTERS[letter]
         for i, (u, v) in enumerate(points):
             key = f'{letter}{i}'
             # Only the ankle changes. The suspended thigh/shin and the other foot stay still.
             poses[key] = merge(base, {'lAnkle': {'evert': u * 24, 'dorsi': v * 22}})
             cues[key] = f'Trace {letter} with your toe'
             move = 0.55 if i == 0 else max(0.15, math.dist(points[i - 1], (u, v)) * 0.4)
-            steps.append((key, 0.35 if i == 0 else 0, move))
+            steps.append((key, 0.35 if i == 0 else 1.25 if i == len(points) - 1 else 0, move))
     steps.append(('A0', 0, 0.65))
-    return Exercise('Ankle Alphabet', poses, seq(*steps), camera=(40, 12), props=chair(), flat_feet='r',
-                    linear=True, shows_feet=True, trails=[{'joint': 'lToe', 'frames': 150, 'resetOnCue': True}], cues=cues,
+    timeline = seq(*steps)
+    for step, _ in timeline:
+        keys = step.split('>')
+        if keys[0][0] != keys[-1][0]:
+            cues[step] = f'Prepare to trace {keys[-1][0]}'
+    return Exercise('Ankle Alphabet', poses, timeline, camera=(40, 12), props=chair(), flat_feet='r',
+                    linear=True, shows_feet=True, trails=letter_trails(poses, timeline, 30), cues=cues,
                     focus=['lKnee', 'lAnkle', 'lBall', 'lToe', 'lHeel'])
 
 # ------------------------------------------------------------------ core
@@ -573,7 +603,7 @@ def single_leg_balance_with_arm_reach():
                         ('side', 0.8, 1.1), ('lifted', 0.4, 0.95), ('diag', 0.8, 1.1),
                         ('lifted', 0.55, 0.95), ('stand', 0.4, 0.85)),
                     camera=(-50, 5), contacts=FEET, pins=['lBall'], flat_feet='l', far='l',
-                    figure_style='fitness', foreground_arm='l',
+                    figure_style='fitness', foreground_arm='l', body_length_scale=0.75,
                     cues={'stand': 'Stand tall', 'stand>lifted': 'Lift your right foot', 'lifted': 'Balance on your left leg',
                           'fwd': 'Reach left arm forward', 'side': 'Reach left arm sideways', 'diag': 'Reach across toward raised foot',
                           'fwd>lifted': 'Return slowly', 'side>lifted': 'Return slowly', 'diag>lifted': 'Return slowly',

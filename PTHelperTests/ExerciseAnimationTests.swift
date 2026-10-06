@@ -77,12 +77,33 @@ struct ExerciseAnimationTests {
         #expect(missing.isEmpty, "No animation for: \(missing)")
     }
 
+    @Test func everyLibraryExerciseHasACompactIconFromItsAnimation() throws {
+        for name in try libraryExerciseNames() {
+            let icon = try #require(ExerciseAnimation.icon(named: name))
+            let animation = try #require(ExerciseAnimation.named(name))
+            #expect(icon.frames.count == 1, "\(name) must not load a full animation for a row icon")
+            #expect(animation.frames.contains(icon.frames[0]), "\(name) icon is stale")
+            #expect(icon.name == name)
+            #expect(icon.focus.isEmpty) // Full-body context is more legible in a small row icon.
+            #expect(icon.farSide == animation.farSide)
+            #expect(icon.foregroundArm == animation.foregroundArm)
+            #expect(icon.foregroundLeg == animation.foregroundLeg)
+            #expect(icon.showsFeet == animation.showsFeet)
+            #expect(icon.trails.isEmpty && icon.glows.isEmpty && icon.cues.isEmpty)
+            #expect(icon.bounds.width > 0 && icon.bounds.height > 0)
+        }
+    }
+
+    @Test func iconLookupSupportsFallbackAndNormalizedNames() {
+        #expect(ExerciseAnimation.icon(named: "My Custom Exercise") == nil)
+        #expect(ExerciseAnimation.icon(named: "  bird   DOG ")?.name == "Bird Dog")
+    }
+
     @Test func libraryAnimationsAreCompleteAndLoopSeamlessly() throws {
         for name in try libraryExerciseNames() {
             let animation = try #require(ExerciseAnimation.named(name))
             #expect(animation.name == name)
-            // A–Z deliberately takes longer; do not rush 26 letters into a short demonstration loop.
-            let maximumDuration: Double = name == "Ankle Alphabet" ? 120 : 20
+            let maximumDuration: Double = 20
             #expect(animation.duration > 2 && animation.duration < maximumDuration, "\(name) is \(animation.duration)s")
             for frame in animation.frames {
                 #expect(Set(frame.keys).isSuperset(of: ExerciseAnimation.joints), "\(name) is missing joints")
@@ -120,19 +141,44 @@ struct ExerciseAnimationTests {
         }
     }
 
-    @Test func ankleAlphabetDemonstratesEveryLetterWithAStationaryLeg() throws {
+    @Test func ankleAlphabetDemonstratesABCWithAStationaryLeg() throws {
         let animation = try #require(ExerciseAnimation.named("Ankle Alphabet"))
         let labels = Set(animation.cues.map(\.label))
-        for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" {
+        for letter in "ABC" {
             #expect(labels.contains("Trace \(letter) with your toe"))
         }
-        #expect(animation.trails.first?.resetOnCue == true)
+        #expect(!labels.contains("Trace D with your toe"))
+        #expect(animation.trails.count == 3)
+        var previousEnd = -1
+        for trail in animation.trails {
+            #expect(trail.resetOnCue == true)
+            #expect(trail.color == .secondary)
+            #expect(trail.fades == false)
+            let drawing = try #require(trail.drawing)
+            #expect(drawing.startFrame > previousEnd)
+            #expect(drawing.endFrame <= animation.frames.count)
+            #expect(drawing.points.count < trail.frames)
+            #expect(drawing.points.allSatisfy { $0.count == 2 && $0.allSatisfy { $0.isFinite && abs($0) <= 1 } })
+            #expect(drawing.path(atFrame: Double(drawing.startFrame) - 0.1).isEmpty)
+            #expect(drawing.path(atFrame: Double(drawing.endFrame)).isEmpty)
+            let hold = drawing.points.suffix(Int(animation.fps))
+            #expect(hold.allSatisfy { $0 == drawing.points.last })
+            previousEnd = drawing.endFrame
+        }
         let first = animation.frames[0]
         for frame in animation.frames {
             for joint in ["lHip", "lKnee", "lAnkle", "rAnkle"] {
                 #expect(frame[joint] == first[joint], "Alphabet moved \(joint) instead of only the ankle")
             }
         }
+    }
+
+    @Test func letterDrawingBuildsProgressivelyAndResetsBetweenLetters() {
+        let drawing = ExerciseAnimation.Trail.Drawing(startFrame: 10, points: [[-1, -1], [0, 1], [1, -1]])
+        #expect(drawing.path(atFrame: 9.5).isEmpty)
+        #expect(drawing.path(atFrame: 11.5) == [CGPoint(x: -1, y: -1), CGPoint(x: 0, y: 1), CGPoint(x: 0.5, y: 0)])
+        #expect(drawing.path(atFrame: 12.75) == [CGPoint(x: -1, y: -1), CGPoint(x: 0, y: 1), CGPoint(x: 1, y: -1)])
+        #expect(drawing.path(atFrame: 13).isEmpty)
     }
 
     @Test func balanceDiagonalReachesAcrossTowardRaisedFoot() throws {
@@ -145,8 +191,12 @@ struct ExerciseAnimationTests {
         let hand = try #require(reach["lHand"])
         let root = try #require(reach["root"])
         let shoulder = try #require(reach["lShoulder"])
-        #expect(hand.x < root.x - 0.04)
-        #expect(hand.y < shoulder.y - 0.12)
+        let elbow = try #require(reach["lElbow"])
+        let armLength = hypot(shoulder.x - elbow.x, shoulder.y - elbow.y)
+            + hypot(elbow.x - hand.x, elbow.y - hand.y)
+        // Keep a meaningful downward, cross-body reach at any authored body proportion.
+        #expect(hand.x < root.x - armLength * 0.2)
+        #expect(hand.y < shoulder.y - armLength * 0.6)
         #expect(reach["rAnkle"]!.y > rest["rAnkle"]!.y + 0.05)
         #expect(reach["lAnkle"] == rest["lAnkle"])
     }
@@ -184,6 +234,47 @@ struct ExerciseAnimationTests {
         #expect(!animation.showsFeet)
         #expect(!animation.armsInFront)
         #expect(animation.foregroundArm == nil)
+    }
+
+    @Test func bandRotationsIncludeSubtleHandTrails() throws {
+        for name in ["External Rotation with Band", "Internal Rotation with Band"] {
+            let animation = try #require(ExerciseAnimation.named(name))
+            let trail = try #require(animation.trails.first)
+            #expect(trail.joint == "lHand")
+            #expect(trail.resetOnCue == true)
+            #expect(trail.color == nil && trail.fades == nil && trail.drawing == nil)
+            let opacity = try #require(trail.opacity)
+            #expect(opacity < 0.4)
+            #expect(trail.frames <= Int(animation.fps))
+            #expect(animation.focus.contains("lHand"))
+            #expect(animation.props.contains { $0.type == .circle && $0.style == .prop })
+            let band = try #require(animation.props.first { $0.style == .band })
+            #expect(band.layer == .foreground)
+            let first = animation.frames[0]
+            for frame in animation.frames {
+                for joint in ["root", "chest", "lShoulder", "lElbow"] {
+                    #expect(frame[joint] == first[joint])
+                }
+            }
+        }
+    }
+
+    @Test func piriformisShowsSetupBeforePullAndKeepsCrossedLegVisible() throws {
+        let animation = try #require(ExerciseAnimation.named("Piriformis Stretch"))
+        #expect(animation.foregroundLeg == .right)
+        let labels = animation.cues.map(\.label)
+        let open = try #require(labels.firstIndex(of: "Open your right knee outward"))
+        let cross = try #require(labels.firstIndex(of: "Right ankle over left knee"))
+        let pull = try #require(labels.firstIndex(of: "Pull gently toward your chest"))
+        #expect(open < cross && cross < pull)
+        let first = animation.frames[0]
+        for frame in animation.frames {
+            for joint in ["root", "chest", "head"] {
+                #expect(frame[joint] == first[joint])
+            }
+        }
+        let other = try birdDog()
+        #expect(other.foregroundLeg == nil)
     }
 
     @Test func headRotationKeepsFaceDirectionCues() throws {
