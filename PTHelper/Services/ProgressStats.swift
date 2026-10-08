@@ -17,6 +17,8 @@ struct LogRecord {
     let repsCompleted: Int
     let durationSeconds: Int
     let painLevel: Int
+    var isPerformed: Bool = true
+    var totalRepetitions: Int? = nil
 }
 
 // MARK: - Summaries
@@ -126,6 +128,7 @@ struct ProgressStats {
     let personalRecords: [PersonalRecord]
 
     init(sessions: [SessionRecord], logs: [LogRecord], now: Date = Date(), calendar: Calendar = .current) {
+        let logs = logs.filter(\.isPerformed)
         let today = calendar.startOfDay(for: now)
 
         // Scheduled / completed counts per day, keyed by the day the session was scheduled for.
@@ -233,7 +236,7 @@ struct ProgressStats {
         }.count
         let monthLogs = logs.filter { month.contains($0.completedAt) }
         exercisesThisMonth = monthLogs.count
-        repsThisMonth = monthLogs.map { $0.setsCompleted * $0.repsCompleted }.reduce(0, +)
+        repsThisMonth = monthLogs.map { $0.totalRepetitions ?? ($0.setsCompleted * $0.repsCompleted) }.reduce(0, +)
 
         // Personal records — best hold or rep count per exercise, once there's something to beat.
         var records: [PersonalRecord] = []

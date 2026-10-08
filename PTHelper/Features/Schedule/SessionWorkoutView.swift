@@ -1,416 +1,673 @@
 import SwiftUI
 import SwiftData
+import AVFoundation
 internal import Combine
 
 struct SessionWorkoutView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     let session: ScheduledSession
 
-    @State private var currentIndex = 0
-    @State private var logEntries: [LogEntry] = []
+    @AppStorage("workoutCountdownSound") private var countdownSound = true
+    @AppStorage("workoutSpokenInstructions") private var spokenInstructions = false
+    @AppStorage("workoutHaptics") private var haptics = true
+    @AppStorage("workoutAutomatic") private var automatic = true
+    @AppStorage("timedBreakSeconds") private var setBreak = 10
+    @AppStorage("workoutExerciseBreakSeconds") private var exerciseBreak = 20
+    @State private var player = RoutinePlayer(exercises: [])
+    @State private var audio = WorkoutAudio()
+    @State private var loaded = false
+    @State private var sheet: PlayerSheet?
+    @State private var resumeOnDismiss = false
+    @State private var saveError: String?
+    @State private var saved = false
+    @State private var lastTick = Date()
+    @State private var hapticTrigger = 0
     @State private var confettiTrigger = 0
+    private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    struct LogEntry {
-        var sets: Int
-        var reps: Int
-        var durationSeconds: Int
-        var painLevel: Int
-        var notes: String
+    private enum PlayerSheet: String, Identifiable {
+        case settings, instructions, skip, restart, exit
+        var id: String { rawValue }
     }
-
-    var exercises: [RoutineExercise] {
-        (session.routine?.exercises ?? []).sorted { $0.order < $1.order }
+    private var settings: WorkoutSettings {
+        WorkoutSettings(countdownSound: countdownSound, spokenInstructions: spokenInstructions,
+                        haptics: haptics, automatic: automatic,
+                        setBreak: setBreak, exerciseBreak: exerciseBreak)
     }
-
-    var allDone: Bool { currentIndex >= exercises.count }
-
-    var progress: Double {
-        exercises.isEmpty ? 0 : Double(currentIndex) / Double(exercises.count)
+    private var exercises: [RoutineExercise] {
+        (session.routine?.exercises ?? []).sorted { $0.order < $1.order }.filter { $0.exercise != nil }
+    }
+    private var routineExercise: RoutineExercise? {
+        guard let index = player.currentIndex, exercises.indices.contains(index) else { return nil }
+        return exercises[index]
+    }
+    private var exercise: Exercise? { routineExercise?.exercise }
+    private var animation: ExerciseAnimation? { exercise.flatMap { ExerciseAnimation.named($0.name) } }
+    private var scrollControls: Bool { dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact }
+    private var accent: Color { player.phase == .rest ? .ptSecondary : .ptAccent }
+    private var phaseLabel: String {
+        if audio.isSpeaking { return "Listening to instructions" }
+        if !player.isRunning { return player.hasStarted ? "Paused" : "Ready when you are" }
+        switch player.phase {
+        case .preparing: return "Get ready"
+        case .exercise: return player.current?.isTimed == true ? "Keep holding" : "At your own pace"
+        case .rest: return "Rest remaining"
+        case .finished: return "Session finished"
+        }
+    }
+    private var instructionText: String {
+        guard let exercise else { return "" }
+        return ([exercise.name, exercise.exerciseDescription, routineExercise?.notes ?? "", exercise.notes])
+            .filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                VStack(spacing: 6) {
-                    PTProgressBar(value: progress)
-                        .padding(.horizontal)
-                    Text(allDone ? "All done!" : "Exercise \(currentIndex + 1) of \(exercises.count)")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .contentTransition(.numericText())
-                }
-                .padding(.top, 8)
-                .padding(.bottom, 12)
-
-                if allDone {
-                    finishedView
-                } else if currentIndex < exercises.count && currentIndex < logEntries.count {
-                    ExerciseInputView(
-                        routineExercise: exercises[currentIndex],
-                        entry: $logEntries[currentIndex],
-                        onSkip: nextExercise,
-                        onNext: nextExercise,
-                        isLast: currentIndex == exercises.count - 1
-                    )
-                    .id(currentIndex)
-                    // Each exercise slides in from the right as the previous one leaves.
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .trailing).combined(with: .opacity),
-                        removal: .move(edge: .leading).combined(with: .opacity)
-                    ))
-                }
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-            .background { PTAmbientBackground().ignoresSafeArea() }
-            .overlay { PTConfetti(trigger: confettiTrigger).ignoresSafeArea() }
-            .navigationTitle(session.routine?.name ?? "Workout")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Exit") { dismiss() }
-                        .foregroundColor(.red)
-                }
-                if allDone {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button("Finish") { finishWorkout() }
-                            .fontWeight(.semibold)
-                    }
-                }
-            }
-        }
-        .onAppear { setupEntries() }
-        .interactiveDismissDisabled()
-    }
-
-    private var finishedView: some View {
-        VStack(spacing: 20) {
-            Spacer()
-            WorkoutCelebrationView(trigger: confettiTrigger, exerciseCount: exercises.count)
-                .contentShape(Rectangle())
-                // Tap to celebrate again.
-                .onTapGesture { confettiTrigger += 1 }
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint("Plays the celebration again")
-            Text("Tap Save & Finish to log your results.")
-                .font(.footnote)
-                .foregroundColor(.secondary)
-                .ptEntrance(index: 8)
-            Spacer()
-            Button {
-                finishWorkout()
-            } label: {
-                Text("Save & Finish")
-                    .font(.ptSerif(.body, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-            }
-            .ptPrimaryButton()
-            .padding(.horizontal, 24)
-            .padding(.bottom, 32)
-            .ptEntrance(index: 4)
-        }
-        .onAppear { confettiTrigger += 1 }
-        .sensoryFeedback(.success, trigger: confettiTrigger)
-        .transition(.scale(scale: 0.9).combined(with: .opacity))
-    }
-
-    private func setupEntries() {
-        logEntries = exercises.map { re in
-            LogEntry(sets: re.sets, reps: re.reps, durationSeconds: re.durationSeconds,
-                     painLevel: 0, notes: "")
-        }
-    }
-
-    private func nextExercise() {
-        withAnimation(PTMotion.bouncy) { currentIndex += 1 }
-    }
-
-    private func finishWorkout() {
-        for (index, re) in exercises.enumerated() {
-            guard index < logEntries.count, let exercise = re.exercise else { continue }
-            let entry = logEntries[index]
-            modelContext.insert(ExerciseLog(
-                exercise: exercise,
-                session: session,
-                setsCompleted: entry.sets,
-                repsCompleted: entry.reps,
-                durationSeconds: entry.durationSeconds,
-                notes: entry.notes,
-                painLevel: entry.painLevel
-            ))
-        }
-        session.isCompleted = true
-        session.completedAt = Date()
-        dismiss()
-    }
-}
-
-// MARK: - Exercise Input
-
-struct ExerciseInputView: View {
-    let routineExercise: RoutineExercise
-    @Binding var entry: SessionWorkoutView.LogEntry
-    let onSkip: () -> Void
-    let onNext: () -> Void
-    let isLast: Bool
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-
-                // Header
-                if let exercise = routineExercise.exercise {
-                    VStack(spacing: 6) {
-                        if let animation = ExerciseAnimation.named(exercise.name) {
-                            ExerciseFigureView(animation: animation)
-                                .frame(maxHeight: 180)
-                                .padding(PTSpacing.md)
-                                .frame(maxWidth: .infinity)
-                                .ptGlass()
-                                .padding(.horizontal)
-                                .padding(.bottom, PTSpacing.sm)
-                        }
-                        Text(exercise.name)
-                            .font(.ptSerif(.title2, weight: .bold))
-                            .multilineTextAlignment(.center)
-                        Text(exercise.bodyPart)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                        Text("Target: \(routineExercise.displayTarget)")
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                            .foregroundColor(.ptAccent)
-                        if !exercise.exerciseDescription.isEmpty {
-                            Text(exercise.exerciseDescription)
-                                .font(.callout)
-                                .foregroundColor(.secondary)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal)
-                                .padding(.top, 2)
-                        }
-                    }
-                    .padding(.top, 8)
-                    .ptEntrance()
-                }
-
-                // Timer (timed exercises only) — runs every set/side with a break in between
-                if routineExercise.isTimeBased {
-                    PTGlassSection(title: "Timer", systemImage: "timer") {
-                        TimedExerciseRunner(routineExercise: routineExercise) { completedSets in
-                            entry.sets = completedSets
-                            entry.durationSeconds = routineExercise.durationSeconds
-                        }
-                    }
-                    .padding(.horizontal)
-                    .ptEntrance(index: 1)
-                }
-
-                // Log inputs
-                PTGlassSection(title: "Log Your Performance", systemImage: "pencil") {
-                    VStack(spacing: 16) {
-                        Stepper("Sets completed: \(entry.sets)", value: $entry.sets, in: 0...20)
-
-                        if routineExercise.isTimeBased {
-                            Stepper("Duration: \(entry.durationSeconds)s",
-                                    value: $entry.durationSeconds, in: 0...600, step: 5)
-                        } else {
-                            Stepper("Reps completed: \(entry.reps)", value: $entry.reps, in: 0...200)
-                        }
-
-                        Divider()
-
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text("Pain level: \(entry.painLevel)/10")
-                                    .font(.subheadline)
-                                Spacer()
-                                Text(painLabel(for: entry.painLevel))
-                                    .font(.caption)
-                                    .foregroundColor(painColor(for: entry.painLevel))
+                header
+                if loaded {
+                    GeometryReader { geometry in
+                        ScrollView {
+                            VStack(spacing: 16) {
+                                if player.finished { summary }
+                                else if player.phase == .rest { restContent(height: geometry.size.height) }
+                                else { exerciseContent(height: geometry.size.height) }
+                                if scrollControls && !player.finished { controls }
                             }
-                            Slider(
-                                value: Binding(
-                                    get: { Double(entry.painLevel) },
-                                    set: { entry.painLevel = Int($0) }
-                                ),
-                                in: 0...10, step: 1
-                            )
-                            .tint(painColor(for: entry.painLevel))
-                        }
-
-                        TextField("Notes (optional)", text: $entry.notes, axis: .vertical)
-                            .lineLimit(2...4)
-                            .font(.callout)
-                            .padding(12)
-                            .glassEffect(.regular, in: .rect(cornerRadius: PTRadius.sm))
-                    }
-                }
-                .padding(.horizontal)
-                .ptEntrance(index: 2)
-
-                // Actions
-                VStack(spacing: 12) {
-                    Button(action: onNext) {
-                        Label(isLast ? "Complete Workout" : "Next Exercise",
-                              systemImage: isLast ? "flag.checkered" : "arrow.right")
-                            .font(.ptSerif(.body, weight: .semibold))
+                            .padding(.horizontal, 24)
+                            .padding(.top, 12)
+                            .padding(.bottom, 16)
+                            .frame(maxWidth: 650)
                             .frame(maxWidth: .infinity)
+                            .frame(minHeight: geometry.size.height, alignment: .top)
+                        }
+                        .scrollIndicators(.hidden)
                     }
-                    .ptPrimaryButton()
-                    Button("Skip", action: onSkip)
-                        .foregroundColor(.secondary)
-                        .font(.subheadline)
+                    if !scrollControls && !player.finished {
+                        controls.padding(.horizontal, 24).padding(.bottom, 12)
+                            .frame(maxWidth: 650).frame(maxWidth: .infinity)
+                    }
+                } else {
+                    ProgressView().frame(maxHeight: .infinity)
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 24)
-                .ptEntrance(index: 3)
+            }
+            .foregroundStyle(WorkoutStyle.ink)
+            .background {
+                if player.phase == .rest {
+                    LinearGradient(colors: [WorkoutStyle.restTop, WorkoutStyle.restBottom],
+                                   startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+                } else {
+                    WorkoutStyle.background.ignoresSafeArea()
+                }
+            }
+            .tint(.ptAccent)
+            .toolbar(.hidden, for: .navigationBar)
+            .overlay { PTConfetti(trigger: confettiTrigger).allowsHitTesting(false) }
+            .sheet(item: $sheet, onDismiss: sheetDismissed) { item in
+                sheetContent(item)
+                    .tint(.ptAccent)
+                    .foregroundStyle(WorkoutStyle.ink)
+                    .presentationDetents(item == .instructions ? [.fraction(0.75), .large]
+                                         : item == .restart || item == .exit ? [.medium, .large] : [.large])
+                    .presentationDragIndicator(.visible)
+                    .presentationCornerRadius(30)
+                    .presentationBackground(WorkoutStyle.card)
+            }
+            .alert("Couldn’t save your session", isPresented: Binding(
+                get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+            )) {
+                Button("OK") { saveError = nil }
+            } message: { Text(saveError ?? "Please try again.") }
+        }
+        .interactiveDismissDisabled()
+        .onAppear(perform: load)
+        .onReceive(clock) { _ in tick() }
+        .onChange(of: player.isRunning) { _, running in
+            UIApplication.shared.isIdleTimerDisabled = running
+            lastTick = Date()
+        }
+        .onChange(of: player.results) { _, _ in
+            if saved && player.finished { save(closeAfterSaving: false) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { pause(); checkpoint() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in
+            pause(); checkpoint()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { notification in
+            if let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+               reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                pause(); checkpoint()
             }
         }
-        .scrollDismissesKeyboard(.interactively)
+        .onDisappear { pause(); if !saved { checkpoint() } }
+        .sensoryFeedback(.impact(weight: .medium), trigger: hapticTrigger)
     }
 
-    private func painLabel(for level: Int) -> String {
-        switch level {
-        case 0: return "None"
-        case 1...3: return "Mild"
-        case 4...6: return "Moderate"
-        case 7...9: return "Severe"
-        default: return "Worst"
+    private var header: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Button {
+                    if player.exercises.isEmpty { dismiss() }
+                    else if player.finished { save() }
+                    else { open(.exit) }
+                } label: {
+                    Image(systemName: "xmark").font(.title3).frame(width: 44, height: 44)
+                }.accessibilityLabel(player.finished ? "Save and close session" : "End session")
+                Spacer(minLength: 0)
+                VStack(spacing: 4) {
+                    Text(session.routine?.name ?? "Your routine").font(.subheadline.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                    Text(headerDetail).font(.caption).foregroundStyle(WorkoutStyle.muted)
+                        .multilineTextAlignment(.center)
+                }
+                Spacer(minLength: 0)
+                Button { open(.settings) } label: {
+                    Image(systemName: "gearshape").font(.title3).frame(width: 44, height: 44)
+                }.accessibilityLabel("Session settings")
+            }
+            HStack(spacing: 5) {
+                ForEach(player.exercises.indices, id: \.self) { index in
+                    Capsule().fill(segmentColor(index)).frame(height: 4)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Routine progress")
+            .accessibilityValue("\(player.results.filter { $0.outcome == .completed }.count) of \(player.exercises.count) exercises completed")
+        }
+        .padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 4)
+        .frame(maxWidth: 650).frame(maxWidth: .infinity)
+        .foregroundStyle(WorkoutStyle.ink)
+    }
+
+    private var headerDetail: String {
+        guard !player.finished, let index = player.currentIndex else { return "Session review" }
+        let position = "Exercise \(index + 1) of \(player.exercises.count)"
+        guard let seconds = player.remainingTimedSeconds(settings: settings) else { return position }
+        return "\(position) · ~\(max(1, Int(ceil(Double(seconds) / 60)))) min left"
+    }
+
+    private func segmentColor(_ index: Int) -> Color {
+        if player.currentIndex == index && !player.finished { return accent }
+        switch player.results[index].outcome {
+        case .completed: return .ptSecondary
+        case .partial, .skipped: return WorkoutStyle.muted
+        default: return WorkoutStyle.line
         }
     }
 
-    private func painColor(for level: Int) -> Color {
-        switch level {
-        case 0: return .green
-        case 1...3: return .yellow
-        case 4...6: return .orange
-        default: return .red
+    private func exerciseContent(height: CGFloat) -> some View {
+        VStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("\(exercise?.category ?? "Exercise") · \(player.current?.isTimed == true ? "Hold" : "Repetitions")".uppercased())
+                    .font(.caption2.weight(.bold)).tracking(1.5).foregroundStyle(Color.ptAccent)
+                Text(player.current?.name ?? "Exercise").font(.title.weight(.bold)).tracking(-0.7)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let current = player.current, let result = player.currentResult {
+                    Text(current.stepTitle(result.completedSteps)).font(.subheadline).foregroundStyle(WorkoutStyle.muted)
+                    if result.history.contains(where: { $0.action == "Snoozed" }) {
+                        Label("Saved for later · back in your routine", systemImage: "clock.arrow.circlepath")
+                            .font(.caption).foregroundStyle(Color.ptAccent)
+                    }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+
+            movementStage(height: scrollControls ? 250 : max(200, min(360, height - 185)))
+
+            if let description = exercise?.exerciseDescription, !description.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Image(systemName: "checkmark").foregroundStyle(Color.ptAccent)
+                    Text(description.components(separatedBy: ". ").first ?? description)
+                        .fixedSize(horizontal: false, vertical: true)
+                }.font(.caption).foregroundStyle(WorkoutStyle.muted).multilineTextAlignment(.center)
+            }
+            Button { open(.instructions) } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "info.circle")
+                    Text("How to do this")
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+            }.accessibilityIdentifier("workout.instructions")
+            if let message = audio.message { Text(message).font(.caption).foregroundStyle(WorkoutStyle.muted) }
         }
     }
+
+    private func movementStage(height: CGFloat) -> some View {
+        ZStack {
+            Color.ptBackground
+            if let animation {
+                // The existing artwork, renderer, frame data and playback speed stay unchanged.
+                ExerciseFigureView(animation: animation, isPlaying: player.isRunning && sheet == nil && !audio.isSpeaking)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("workout.animation")
+            } else {
+                ContentUnavailableView("Follow your instructions", systemImage: "figure.mind.and.body",
+                                       description: Text("Open the guide below to review this exercise."))
+            }
+        }
+        .frame(height: height)
+        .overlay(alignment: .topLeading) {
+            Text("Movement demo").font(.caption2).foregroundStyle(WorkoutStyle.muted)
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(WorkoutStyle.card.opacity(0.85), in: Capsule()).padding(12)
+                .allowsHitTesting(false)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Button { open(.instructions) } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.subheadline).frame(width: 44, height: 44)
+            }.foregroundStyle(WorkoutStyle.muted).padding(4)
+                .accessibilityLabel("Open movement guidance")
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 24))
+    }
+
+    private var timer: some View {
+        HStack(spacing: 16) {
+            if player.phase == .exercise, let current = player.current, !current.isTimed {
+                VStack(spacing: 0) {
+                    Text("\(max(current.reps, 1))").font(.ptNumber(48))
+                    Text("reps").font(.caption).foregroundStyle(WorkoutStyle.muted)
+                }.frame(minWidth: 100)
+            } else {
+                WorkoutDial(seconds: player.remaining, length: player.phaseLength, tint: accent, size: 100)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(phaseLabel).font(.subheadline.weight(.semibold))
+                if player.phase == .preparing {
+                    Text("Starting with a 3-second countdown").font(.caption).foregroundStyle(WorkoutStyle.muted)
+                } else if let current = player.current {
+                    Text(current.isTimed ? "\(current.seconds)-second hold" : "Tap Set done after your repetitions")
+                        .font(.caption).foregroundStyle(WorkoutStyle.muted)
+                }
+                Text(spokenInstructions ? "Voice guidance on" : "Voice guidance off")
+                    .font(.caption).foregroundStyle(WorkoutStyle.muted)
+            }
+        }.frame(maxWidth: .infinity)
+    }
+
+    private func restContent(height: CGFloat) -> some View {
+        VStack(spacing: 20) {
+            VStack(spacing: 18) {
+                Label("Time to recover", systemImage: "leaf")
+                    .font(.caption.weight(.semibold)).foregroundStyle(Color.ptSecondary)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(Color.ptSecondary.opacity(0.08), in: Capsule())
+                Text("Take a breath.").font(.ptSerif(.largeTitle)).tracking(-1)
+                    .multilineTextAlignment(.center)
+                Text("Relax your shoulders.\nYou’re making time for yourself.")
+                    .font(.subheadline).foregroundStyle(WorkoutStyle.muted).multilineTextAlignment(.center)
+                WorkoutDial(seconds: player.remaining, length: player.phaseLength, tint: .ptSecondary,
+                            size: scrollControls ? 190 : max(160, min(220, height * 0.38)),
+                            caption: player.isRunning ? "Rest remaining" : "Paused", isRest: true)
+                    .padding(.vertical, 12)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: scrollControls ? 0 : max(0, height - 205))
+            VStack(alignment: .leading, spacing: 8) {
+                Text("COMING UP NEXT").font(.caption2.weight(.bold)).tracking(1.5).foregroundStyle(Color.ptSecondary)
+                Text(player.current?.name ?? "Session review").font(.title3.weight(.semibold))
+                if let current = player.current, let result = player.currentResult {
+                    Text("\(current.stepTitle(result.completedSteps)) · \(current.isTimed ? "\(current.seconds)-second hold" : "\(current.reps) repetitions")")
+                        .font(.caption).foregroundStyle(WorkoutStyle.muted)
+                    if let description = exercise?.exerciseDescription, !description.isEmpty {
+                        Text(description.components(separatedBy: ". ").first ?? description)
+                            .font(.caption).foregroundStyle(WorkoutStyle.muted).padding(.top, 2)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(18)
+            .background(WorkoutStyle.card.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).stroke(WorkoutStyle.restLine.opacity(0.55), lineWidth: 1) }
+        }
+    }
+
+    private var controls: some View {
+        VStack(spacing: 12) {
+            if player.phase != .rest { timer.padding(.vertical, 8) }
+            if player.phase == .rest {
+                HStack {
+                    Button("+15 sec") { player.addRest(); checkpoint() }
+                        .accessibilityIdentifier("workout.addRest")
+                    Button("Start next now") { player.startNext(); guideIfNeeded(); checkpoint() }
+                        .accessibilityIdentifier("workout.startNext")
+                }.buttonStyle(WorkoutSecondaryButton(tint: WorkoutStyle.ink, fill: WorkoutStyle.card.opacity(0.65)))
+            }
+            if player.phase == .exercise, player.current?.isTimed == false {
+                Button {
+                    player.finishRepSet(settings: settings)
+                    phaseChanged()
+                } label: { Label("Set done", systemImage: "checkmark").frame(maxWidth: .infinity) }
+                    .buttonStyle(WorkoutPrimaryButton(tint: .ptSecondary))
+                    .disabled(!player.canFinishSet)
+                    .accessibilityIdentifier("workout.setDone")
+            }
+            if dynamicTypeSize.isAccessibilitySize {
+                playButton
+                if player.phase != .rest {
+                    VStack(spacing: 10) {
+                        Button("Restart") { open(.restart) }
+                        Button("Skip / snooze") { open(.skip) }
+                    }.buttonStyle(WorkoutSecondaryButton())
+                }
+            } else {
+                HStack(spacing: 12) {
+                    if player.phase != .rest {
+                        smallAction("Restart", icon: "arrow.counterclockwise") { open(.restart) }
+                    }
+                    playButton
+                    if player.phase != .rest {
+                        smallAction("Skip / snooze", icon: "forward.end") { open(.skip) }
+                    }
+                }
+            }
+            if player.phase == .rest {
+                Text(automatic ? "Continues automatically after the break." : "Tap Start next now when you’re ready.")
+                    .font(.caption).foregroundStyle(WorkoutStyle.muted).multilineTextAlignment(.center)
+            }
+            if player.phase != .rest, let current = player.current, let result = player.currentResult {
+                let nextStep = result.completedSteps + 1
+                let nextName = nextStep < current.stepCount
+                    ? "\(current.name) · \(current.stepTitle(nextStep))"
+                    : player.queue.dropFirst().first.map { player.exercises[$0].name } ?? "Session review"
+                let seconds = nextStep < current.stepCount ? setBreak : exerciseBreak
+                HStack(spacing: 12) {
+                    Image(systemName: "clock").foregroundStyle(WorkoutStyle.ink)
+                        .frame(width: 36, height: 36).background(WorkoutStyle.soft, in: RoundedRectangle(cornerRadius: 11))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(nextName == "Session review" ? "UP NEXT" : "UP NEXT · \(seconds)S BREAK")
+                            .font(.caption2).tracking(1).foregroundStyle(WorkoutStyle.muted)
+                        Text(nextName).font(.caption.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }.padding(.top, 12).overlay(alignment: .top) { WorkoutStyle.line.frame(height: 1) }
+            }
+        }
+    }
+
+    private var playButton: some View {
+        Button {
+            if player.isRunning { pause() } else { resume() }
+            checkpoint()
+        } label: {
+            Label(player.phase == .rest ? (player.isRunning ? "Pause routine" : "Resume routine")
+                  : player.isRunning ? "Pause" : player.hasStarted ? "Resume" : "Start",
+                  systemImage: player.isRunning ? "pause.fill" : "play.fill")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(WorkoutPrimaryButton(tint: accent))
+        .accessibilityIdentifier("workout.playPause")
+    }
+
+    private func smallAction(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: icon).font(.title3)
+                Text(title).font(.caption2).multilineTextAlignment(.center)
+            }.frame(width: 58).frame(minHeight: 52)
+        }.foregroundStyle(WorkoutStyle.muted).accessibilityLabel(title)
+    }
+
+    private var summary: some View {
+        VStack(spacing: 24) {
+            Image(systemName: player.allCompleted ? "checkmark.circle" : "leaf.circle")
+                .font(.system(size: 48)).foregroundStyle(Color.ptSecondary).padding(.top, 12)
+            Text("You made time\nfor yourself.").font(.ptSerif(.largeTitle))
+                .multilineTextAlignment(.center)
+            Text(saved ? "Saved to Progress. You can still add notes and pain ratings."
+                 : "Review your progress, add notes, or return to an exercise before saving.")
+                .font(.callout).foregroundStyle(WorkoutStyle.muted).multilineTextAlignment(.center)
+            if player.exercises.isEmpty {
+                Text("This routine has no exercises yet.").foregroundStyle(WorkoutStyle.muted)
+            }
+            ForEach(player.exercises.indices, id: \.self) { index in
+                WorkoutResultCard(exercise: player.exercises[index], result: $player.results[index]) {
+                    player.revisit(index); checkpoint()
+                }
+            }
+            Button { save() } label: {
+                Label(saved ? "Done" : "Save & finish", systemImage: "checkmark").frame(maxWidth: .infinity)
+            }.buttonStyle(WorkoutPrimaryButton(tint: .ptAccent))
+                .disabled(player.exercises.isEmpty)
+                .accessibilityIdentifier("workout.save")
+            if player.exercises.isEmpty { Button("Close") { dismiss() }.frame(minHeight: 44) }
+        }.padding(.bottom, 16)
+    }
+
+    @ViewBuilder private func sheetContent(_ item: PlayerSheet) -> some View {
+        switch item {
+        case .settings:
+            WorkoutSettingsSheet(countdownSound: $countdownSound, spokenInstructions: $spokenInstructions,
+                                 haptics: $haptics, automatic: $automatic,
+                                 setBreak: $setBreak, exerciseBreak: $exerciseBreak)
+        case .instructions:
+            WorkoutInstructionsSheet(name: exercise?.name ?? "Exercise",
+                                     target: player.current.map { $0.isTimed ? "\($0.seconds)-second hold" : "\($0.reps) repetitions" } ?? "",
+                                     description: exercise?.exerciseDescription ?? "",
+                                     notes: [routineExercise?.notes ?? "", exercise?.notes ?? ""].filter { !$0.isEmpty },
+                                     cues: animation?.cues.map(\.label) ?? [],
+                                     audio: audio, read: { readInstructions() }, resume: {
+                resumeOnDismiss = true; sheet = nil
+            })
+        case .skip:
+            WorkoutSkipSheet(isLast: player.queue.count == 1) { snooze, reason in
+                guard player.deferExercise(snooze: snooze, reason: reason, settings: settings) else { return }
+                resumeOnDismiss = player.isRunning
+                player.pause()
+                sheet = nil
+            }
+        case .restart:
+            WorkoutActionSheet(title: "Restart this exercise?", description:
+                "Start \(player.current?.name ?? "this exercise") again from set 1. Your other exercises keep their progress. Earlier attempts remain in your session history.") {
+                Button("Restart exercise") {
+                    player.restartExercise(); player.pause(); resumeOnDismiss = true; sheet = nil
+                }.buttonStyle(WorkoutPrimaryButton(tint: .ptAccent))
+                if player.phase == .exercise {
+                    Button(player.current?.isTimed == true ? "Just restart this hold" : "Just restart this set") {
+                        player.restartHold(); sheet = nil
+                    }.buttonStyle(WorkoutSecondaryButton())
+                }
+            }
+        case .exit:
+            WorkoutActionSheet(title: "End this session?", description:
+                "Review and save the work you’ve completed. Remaining exercises will be marked not attempted.") {
+                Button("End & review session") { player.end(); sheet = nil }
+                    .buttonStyle(WorkoutPrimaryButton(tint: .ptAccent))
+                Button("Save progress & leave") {
+                    pause()
+                    if checkpoint() { saved = true; dismiss() }
+                }.buttonStyle(WorkoutSecondaryButton())
+            }
+        }
+    }
+
+    private func load() {
+        guard !loaded else { return }
+        let plans = exercises.enumerated().map { index, re in
+            WorkoutExercise(id: index, name: re.exercise?.name ?? "Exercise", sets: re.sets,
+                            reps: re.reps, seconds: re.durationSeconds, perSide: re.perSide)
+        }
+        if let data = session.workoutCheckpoint,
+           let restored = try? JSONDecoder().decode(RoutinePlayer.self, from: data), restored.exercises == plans {
+            player = restored.restored()
+        } else {
+            player = RoutinePlayer(exercises: plans)
+        }
+        loaded = true
+        // Recover a completed run that was checkpointed before results were recorded.
+        if player.finished && player.allCompleted { save(closeAfterSaving: false) }
+    }
+
+    private func tick() {
+        guard scenePhase == .active, sheet == nil, !audio.isSpeaking, player.isRunning else { return }
+        let now = Date()
+        guard now.timeIntervalSince(lastTick) >= 0.95 else { return }
+        lastTick = now
+        let phase = player.phase
+        let index = player.currentIndex
+        let step = player.currentResult?.completedSteps
+        player.tick(settings: settings)
+        if phase != player.phase || index != player.currentIndex || step != player.currentResult?.completedSteps {
+            phaseChanged()
+        } else if player.isRunning && player.remaining > 0 && player.remaining <= 3 &&
+                    (player.phase != .exercise || player.current?.isTimed == true) {
+            if countdownSound { audio.chime() }
+            if UIAccessibility.isVoiceOverRunning {
+                UIAccessibility.post(notification: .announcement, argument: "\(player.remaining)")
+            }
+        }
+    }
+
+    private func phaseChanged() {
+        if haptics { hapticTrigger += 1 }
+        if player.finished && player.allCompleted {
+            confettiTrigger += 1
+            save(closeAfterSaving: false)
+        }
+        guideIfNeeded()
+        let announcement = player.phase == .rest ? "Break. Next: \(player.current?.name ?? "session review")"
+            : player.finished ? "Session finished. Review your results." : phaseLabel
+        UIAccessibility.post(notification: .announcement, argument: announcement)
+        checkpoint()
+    }
+
+    private func guideIfNeeded() {
+        guard player.phase == .preparing, player.needsIntroduction, player.isRunning else { return }
+        player.acknowledgeIntroduction()
+        if spokenInstructions { readInstructions() }
+    }
+    private func resume() {
+        audio.stop()
+        player.resume()
+        guideIfNeeded()
+    }
+    private func pause() {
+        player.pause()
+        audio.stop()
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+    private func readInstructions() {
+        if audio.isSpeaking { audio.stop(); return }
+        player.pause()
+        player.acknowledgeIntroduction()
+        audio.read(instructionText)
+    }
+    private func open(_ item: PlayerSheet) {
+        pause(); checkpoint(); resumeOnDismiss = false; sheet = item
+    }
+    private func sheetDismissed() {
+        audio.stop()
+        if resumeOnDismiss { resumeOnDismiss = false; resume() }
+        checkpoint()
+    }
+
+    @discardableResult private func checkpoint() -> Bool {
+        guard loaded, !saved else { return true }
+        do {
+            session.workoutCheckpoint = try JSONEncoder().encode(player.restored())
+            try modelContext.save()
+            return true
+        } catch {
+            saveError = error.localizedDescription
+            return false
+        }
+    }
+
+    private func save(closeAfterSaving: Bool = true) {
+        guard player.finished else { return }
+        do {
+            try WorkoutRecorder.save(player, exercises: exercises, session: session, context: modelContext)
+            saved = true
+            saveError = nil
+            if closeAfterSaving { dismiss() }
+        } catch {
+            saveError = error.localizedDescription
+        }
+    }
+
 }
 
-// MARK: - Timer
-
-struct ExerciseTimerView: View {
-    /// Pass > 0 for countdown mode; 0 for stopwatch (count-up) mode.
-    let targetSeconds: Int
-    /// Called with the actual elapsed seconds when a countdown finishes.
-    var onComplete: ((Int) -> Void)? = nil
-
-    @State private var elapsed: Int = 0
-    @State private var isRunning = false
-    @State private var isComplete = false
-    @State private var completionTrigger = false
-
-    private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-
-    private var isCountdown: Bool { targetSeconds > 0 }
-    private var displaySeconds: Int {
-        isCountdown ? max(0, targetSeconds - elapsed) : elapsed
-    }
-    private var ringProgress: CGFloat {
-        guard isCountdown, targetSeconds > 0 else { return 1 }
-        return CGFloat(max(0, targetSeconds - elapsed)) / CGFloat(targetSeconds)
-    }
+struct WorkoutDial: View {
+    let seconds: Int
+    let length: Int
+    let tint: Color
+    let size: CGFloat
+    var caption: String? = nil
+    var isRest = false
 
     var body: some View {
-        VStack(spacing: 16) {
-            // Dial
-            ZStack {
-                // Track ring
-                Circle()
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 8)
-                    .frame(width: 140, height: 140)
-
-                // Progress ring (countdown only)
-                if isCountdown {
-                    Circle()
-                        .trim(from: 0, to: ringProgress)
-                        .stroke(
-                            isComplete ? Color.ptSecondary : Color.ptAccent,
-                            style: StrokeStyle(lineWidth: 8, lineCap: .round)
-                        )
-                        .frame(width: 140, height: 140)
-                        .rotationEffect(.degrees(-90))
-                        .animation(.linear(duration: 1), value: elapsed)
-                }
-
-                // Time label
-                VStack(spacing: 2) {
-                    Text(timeString(displaySeconds))
-                        .font(.system(size: 34, weight: .bold, design: .monospaced))
-                        .foregroundColor(isComplete ? .ptSecondary : .primary)
-                        .contentTransition(.numericText(countsDown: isCountdown))
-                        .animation(.default, value: displaySeconds)
-                    Text(isComplete ? "Done!" : isCountdown ? "remaining" : "elapsed")
-                        .font(.caption)
-                        .foregroundColor(isComplete ? .ptSecondary : .secondary)
-                }
+        ZStack {
+            if isRest {
+                Circle().fill(WorkoutStyle.card.opacity(0.25)).padding(-15)
+                Circle().stroke(WorkoutStyle.restLine, lineWidth: 1).padding(-15)
             }
-
-            // Controls
-            GlassEffectContainer(spacing: 24) {
-                HStack(spacing: 24) {
-                    PTGlassIconButton(systemImage: "arrow.counterclockwise", accessibilityLabel: "Reset") {
-                        elapsed = 0
-                        isRunning = false
-                        isComplete = false
-                    }
-
-                    PTGlassIconButton(
-                        systemImage: isRunning ? "pause.fill" : "play.fill",
-                        size: 64,
-                        prominent: true,
-                        tint: isComplete ? .ptSecondary : .ptAccent,
-                        accessibilityLabel: isRunning ? "Pause" : "Start"
-                    ) {
-                        guard !isComplete else { return }
-                        isRunning.toggle()
-                    }
-                    .disabled(isComplete)
-
-                    // ±30 s nudge (useful for time-based rest periods)
-                    PTGlassIconButton(
-                        systemImage: isCountdown ? "minus" : "plus",
-                        accessibilityLabel: isCountdown ? "Subtract 30 seconds" : "Add 30 seconds"
-                    ) {
-                        if isCountdown {
-                            elapsed = max(0, elapsed - 30)
-                        } else {
-                            elapsed += 30
-                        }
-                    }
-                    .disabled(isComplete)
-                }
-            }
-
-            if isCountdown {
-                Text(isComplete ? "Timer complete — adjust the duration above if needed."
-                               : "Timer will auto-fill duration when it reaches zero.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal)
-            }
-        }
-        .padding(.vertical, 8)
-        .onReceive(clock) { _ in
-            guard isRunning else { return }
-            elapsed += 1
-            if isCountdown && elapsed >= targetSeconds {
-                isRunning = false
-                isComplete = true
-                completionTrigger.toggle()
-                onComplete?(elapsed)
-            }
-        }
-        .sensoryFeedback(.success, trigger: completionTrigger)
-    }
-
-    private func timeString(_ seconds: Int) -> String {
-        let m = seconds / 60
-        let s = seconds % 60
-        return String(format: "%d:%02d", m, s)
+            Circle().stroke(isRest ? tint.opacity(0.14) : WorkoutStyle.line, lineWidth: 5)
+            Circle().trim(from: 0, to: min(1, CGFloat(seconds) / CGFloat(max(1, length))))
+                .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
+            VStack(spacing: 5) {
+                Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
+                    .font(.system(size: size > 150 ? 50 : 34, weight: .bold)).tracking(-1.5).monospacedDigit()
+                    .minimumScaleFactor(0.65).lineLimit(1)
+                if let caption { Text(caption).font(.caption).foregroundStyle(tint) }
+            }.padding(8)
+        }.frame(width: size, height: size).padding(isRest ? 16 : 4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(seconds) seconds remaining\(caption.map { ", \($0)" } ?? "")")
     }
 }
+
+struct WorkoutPrimaryButton: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    var tint: Color
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).frame(minHeight: 52)
+            .padding(.horizontal, 12).foregroundStyle(.white)
+            .background(tint.opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 18))
+            .opacity(isEnabled ? 1 : 0.45)
+    }
+}
+
+struct WorkoutSecondaryButton: ButtonStyle {
+    var tint: Color = WorkoutStyle.ink
+    var fill: Color = WorkoutStyle.soft
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).frame(minHeight: 48)
+            .padding(.horizontal, 12).foregroundStyle(tint)
+            .background(fill.opacity(configuration.isPressed ? 0.65 : 1), in: RoundedRectangle(cornerRadius: 15))
+    }
+}
+
+#if DEBUG
+extension SessionWorkoutView {
+    /// Uses only the supplied in-memory fixture; also supports visual regression captures in tests.
+    static func preview(session: ScheduledSession, screen: String = "exercise") -> SessionWorkoutView {
+        var view = SessionWorkoutView(session: session)
+        let exercises = (session.routine?.exercises ?? []).sorted { $0.order < $1.order }
+        var state = RoutinePlayer(exercises: exercises.enumerated().map { index, re in
+            WorkoutExercise(id: index, name: re.exercise?.name ?? "Exercise", sets: re.sets,
+                            reps: re.reps, seconds: re.durationSeconds, perSide: re.perSide)
+        })
+        state.resume()
+        for _ in 0..<9 { state.tick(settings: WorkoutSettings()) }
+        if screen == "rest" {
+            for _ in 0..<600 where state.phase != .rest && !state.finished {
+                if state.canFinishSet { state.finishRepSet(settings: WorkoutSettings()) }
+                else { state.tick(settings: WorkoutSettings()) }
+            }
+        }
+        if screen == "summary" { state.end() }
+        state.pause()
+        view._player = State(initialValue: state)
+        view._loaded = State(initialValue: true)
+        if let sheet = PlayerSheet(rawValue: screen) { view._sheet = State(initialValue: sheet) }
+        return view
+    }
+}
+#endif

@@ -85,13 +85,7 @@ struct ExerciseDetailView: View {
                                         .foregroundColor(log.painLevel > 5 ? .red : .orange)
                                 }
                             }
-                            if log.durationSeconds > 0 && log.repsCompleted == 0 {
-                                Text("\(log.setsCompleted) sets × \(log.durationSeconds)s")
-                                    .font(.subheadline)
-                            } else {
-                                Text("\(log.setsCompleted) sets × \(log.repsCompleted) reps")
-                                    .font(.subheadline)
-                            }
+                            Text(log.resultSummary).font(.subheadline)
                             if !log.notes.isEmpty {
                                 Text(log.notes)
                                     .font(.caption)

@@ -8,21 +8,23 @@ struct ActivityView: View {
     /// Drives the entrance animations; reset on disappear so they replay each time the tab opens.
     @State private var appeared = false
 
-    private var completedSessions: [ScheduledSession] { allSessions.filter(\.isCompleted) }
+    private var completedSessions: [ScheduledSession] { allSessions.filter(\.fullyCompleted) }
 
     private var stats: ProgressStats {
         ProgressStats(
             sessions: allSessions.map {
-                SessionRecord(scheduledDate: $0.scheduledDate, isCompleted: $0.isCompleted, completedAt: $0.completedAt)
+                SessionRecord(scheduledDate: $0.scheduledDate, isCompleted: $0.fullyCompleted, completedAt: $0.completedAt)
             },
-            logs: allLogs.map {
+            logs: allLogs.map { log in
                 LogRecord(
-                    completedAt: $0.completedAt,
-                    exerciseName: $0.exercise?.name ?? "Unknown",
-                    setsCompleted: $0.setsCompleted,
-                    repsCompleted: $0.repsCompleted,
-                    durationSeconds: $0.durationSeconds,
-                    painLevel: $0.painLevel
+                    completedAt: log.completedAt,
+                    exerciseName: log.exercise?.name ?? "Unknown",
+                    setsCompleted: log.setsCompleted,
+                    repsCompleted: log.repsCompleted,
+                    durationSeconds: log.durationSeconds,
+                    painLevel: log.painLevel,
+                    isPerformed: log.hasRecordedWork,
+                    totalRepetitions: log.workoutResult.map { result in result.completedSteps * log.repsCompleted }
                 )
             }
         )
@@ -134,7 +136,7 @@ struct ActivityView: View {
 
                 Section {
                     LabeledContent("Sessions Completed", value: "\(completedSessions.count)")
-                    LabeledContent("Exercises Logged", value: "\(allLogs.count)")
+                    LabeledContent("Exercises Logged", value: "\(allLogs.filter(\.hasRecordedWork).count)")
                     if !allLogs.isEmpty {
                         let painful = allLogs.filter { $0.painLevel > 0 }
                         let avg = painful.isEmpty ? 0.0
@@ -252,13 +254,7 @@ struct ActivityLogRow: View {
                     .foregroundColor(.secondary)
             }
             HStack(spacing: 6) {
-                if log.durationSeconds > 0 && log.repsCompleted == 0 {
-                    Text("\(log.setsCompleted) × \(log.durationSeconds)s")
-                        .font(.caption).foregroundColor(.secondary)
-                } else {
-                    Text("\(log.setsCompleted) × \(log.repsCompleted) reps")
-                        .font(.caption).foregroundColor(.secondary)
-                }
+                Text(log.resultSummary).font(.caption).foregroundColor(.secondary)
                 if log.painLevel > 0 {
                     Text("· Pain \(log.painLevel)/10")
                         .font(.caption)

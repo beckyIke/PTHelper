@@ -5,6 +5,7 @@ import SwiftData
     var scheduledDate: Date
     var isCompleted: Bool
     var completedAt: Date?
+    var workoutCheckpoint: Data? = nil
 
     var routine: Routine?
 
@@ -15,5 +16,12 @@ import SwiftData
         self.routine = routine
         self.scheduledDate = scheduledDate
         self.isCompleted = false
+    }
+}
+
+extension ScheduledSession {
+    /// A finished session may contain skips or partial work; it isn't a fully completed routine.
+    var fullyCompleted: Bool {
+        isCompleted && logs.allSatisfy { $0.workoutResult.map { $0.outcome == .completed } ?? true }
     }
 }

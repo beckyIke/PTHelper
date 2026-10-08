@@ -77,7 +77,7 @@ struct SessionDetailView: View {
                     Button {
                         showingWorkout = true
                     } label: {
-                        Label("Start Workout", systemImage: "play.fill")
+                        Label(session.workoutCheckpoint == nil ? "Start Workout" : "Resume Workout", systemImage: "play.fill")
                             .labelStyle(.titleAndIcon)
                             .font(.ptSerif(.body, weight: .semibold))
                             .frame(maxWidth: .infinity)
@@ -120,7 +120,7 @@ private struct SessionStatusBanner: View {
     }
 
     private var statusText: String {
-        if session.isCompleted { return "Completed" }
+        if session.isCompleted { return session.fullyCompleted ? "Completed" : "Finished with changes" }
         if isOverdue            { return "Overdue" }
         return "Upcoming"
     }
@@ -158,22 +158,31 @@ private struct SessionLogRow: View {
             Text(log.exercise?.name ?? "Unknown")
                 .font(.ptSerif(.subheadline, weight: .semibold))
             HStack(spacing: 8) {
-                if log.durationSeconds > 0 && log.repsCompleted == 0 {
-                    Text("\(log.setsCompleted) sets × \(log.durationSeconds)s")
-                        .font(.caption).foregroundColor(.secondary)
-                } else {
-                    Text("\(log.setsCompleted) sets × \(log.repsCompleted) reps")
-                        .font(.caption).foregroundColor(.secondary)
-                }
+                Text(log.resultSummary).font(.caption).foregroundColor(.secondary)
                 if log.painLevel > 0 {
                     Text("· Pain \(log.painLevel)/10")
                         .font(.caption)
                         .foregroundColor(log.painLevel > 5 ? .red : .orange)
                 }
             }
+            if let reason = log.workoutResult?.reason, !reason.isEmpty {
+                Text(reason).font(.caption).foregroundStyle(.secondary)
+            }
             if !log.notes.isEmpty {
                 Text(log.notes)
                     .font(.caption).foregroundColor(.secondary).lineLimit(2)
+            }
+            if let result = log.workoutResult, !result.history.isEmpty {
+                DisclosureGroup("Session history") {
+                    ForEach(result.history) { event in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(event.action).font(.caption.weight(.semibold))
+                            Text("\(event.completedSteps) completed · \(event.activeSeconds)s active")
+                                .font(.caption).foregroundStyle(.secondary)
+                            if !event.reason.isEmpty { Text(event.reason).font(.caption) }
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+                    }
+                }.font(.caption)
             }
         }
         .padding(.vertical, 2)

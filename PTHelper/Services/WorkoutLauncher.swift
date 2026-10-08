@@ -33,7 +33,7 @@ enum WorkoutLauncher {
     /// so an exited manual run doesn't linger as an unfinished (and later overdue) session.
     /// Scheduled sessions are always kept.
     static func finish(_ launch: Launch, context: ModelContext) {
-        guard launch.isAdHoc, !launch.session.isCompleted else { return }
+        guard launch.isAdHoc, !launch.session.isCompleted, launch.session.workoutCheckpoint == nil else { return }
         context.delete(launch.session)
         try? context.save()
     }

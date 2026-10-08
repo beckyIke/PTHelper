@@ -8,6 +8,11 @@ import SwiftData
     var durationSeconds: Int
     var notes: String
     var painLevel: Int // 0–10, 0 = no pain
+    /// Optional for lightweight migration of existing logs. Older logs retain their original meaning.
+    var workoutResultData: Data? = nil
+    /// Position in the recorded workout, so saving review edits updates the same log.
+    /// Optional to preserve existing stores and logs created outside a routine.
+    var workoutExerciseIndex: Int? = nil
 
     var exercise: Exercise?
     var session: ScheduledSession?
@@ -29,5 +34,29 @@ import SwiftData
         self.notes = notes
         self.painLevel = painLevel
         self.completedAt = Date()
+    }
+}
+
+extension ExerciseLog {
+    var workoutResult: WorkoutResult? {
+        guard let workoutResultData else { return nil }
+        return try? JSONDecoder().decode(WorkoutResult.self, from: workoutResultData)
+    }
+
+    var hasRecordedWork: Bool {
+        workoutResult.map { $0.hasWork } ?? (setsCompleted > 0 || durationSeconds > 0)
+    }
+
+    var resultSummary: String {
+        guard let result = workoutResult else {
+            return durationSeconds > 0 && repsCompleted == 0
+                ? "\(setsCompleted) sets × \(durationSeconds)s"
+                : "\(setsCompleted) sets × \(repsCompleted) reps"
+        }
+        if !result.hasWork { return result.outcome.rawValue }
+        let work = repsCompleted > 0
+            ? "\(result.completedSteps * repsCompleted) reps"
+            : "\(result.activeSeconds)s active"
+        return "\(result.outcome.rawValue) · \(work)"
     }
 }

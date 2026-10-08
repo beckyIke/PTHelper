@@ -21,18 +21,8 @@ struct PTHelperApp: App {
         do {
             return try ModelContainer(for: schema)
         } catch {
-            // Schema changed — delete old store and start fresh
-            let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            if let files = try? FileManager.default.contentsOfDirectory(at: appSupport, includingPropertiesForKeys: nil) {
-                for file in files where file.lastPathComponent.contains(".store") {
-                    try? FileManager.default.removeItem(at: file)
-                }
-            }
-            do {
-                return try ModelContainer(for: schema)
-            } catch {
-                fatalError("Could not create ModelContainer: \(error)")
-            }
+            // Never erase a user's routines and history when loading or migrating a store fails.
+            fatalError("Could not open the existing model store: \(error)")
         }
     }()
 

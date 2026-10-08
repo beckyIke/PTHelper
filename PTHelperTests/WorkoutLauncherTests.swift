@@ -95,6 +95,15 @@ struct WorkoutLauncherTests {
 
     // MARK: Cleaning up
 
+    @Test func savedProgressKeepsAnAdHocSessionAvailableToResume() throws {
+        let launch = start()
+        launch.session.workoutCheckpoint = try JSONEncoder().encode(RoutinePlayer(exercises: []))
+        try context.save()
+        WorkoutLauncher.finish(launch, context: context)
+        #expect(try sessionCount() == 1)
+        #expect(start().session === launch.session)
+    }
+
     @Test func exitingAnAdHocRunDeletesIt() throws {
         let launch = start()
         #expect(launch.isAdHoc)
