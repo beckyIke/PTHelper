@@ -3,7 +3,7 @@ import SwiftData
 
 struct SeedData {
     static func seedIfNeeded(context: ModelContext) {
-        let descriptor = FetchDescriptor<Exercise>()
+        let descriptor = FetchDescriptor<Exercise>(predicate: #Predicate { !$0.isCustom && $0.ownerID == nil })
         guard let count = try? context.fetchCount(descriptor), count == 0 else { return }
 
         let S = ExerciseCategory.strength.rawValue

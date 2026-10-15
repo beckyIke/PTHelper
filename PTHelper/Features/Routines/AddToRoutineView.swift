@@ -2,9 +2,11 @@ import SwiftUI
 import SwiftData
 
 struct AddToRoutineView: View {
+    @Environment(\.exerciseOwnerID) private var exerciseOwnerID
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Routine.name) private var routines: [Routine]
+    @Query(sort: \Routine.name) private var storedRoutines: [Routine]
+    private var routines: [Routine] { storedRoutines.filter { $0.isAccessible(to: exerciseOwnerID) } }
 
     let exercise: Exercise
     @State private var addedTo: Set<PersistentIdentifier> = []
@@ -63,6 +65,8 @@ struct AddToRoutineView: View {
     }
 
     private func addExercise(to routine: Routine) {
+        guard exercise.isAccessible(to: exerciseOwnerID), routine.isAccessible(to: exerciseOwnerID) else { return }
+        routine.includePrivateExercise(exercise)
         let order = routine.exercises.count
         let re = RoutineExercise(
             exercise: exercise,

@@ -3,7 +3,7 @@ import SwiftData
 import Supabase
 
 // Codable mirror of the exercises table row
-private struct RemoteExercise: Codable {
+struct RemoteExercise: Codable {
     let id: UUID
     let name: String
     let description: String
@@ -44,41 +44,47 @@ struct SupabaseExerciseSync {
                 return
             }
 
-            let existing = (try? context.fetch(FetchDescriptor<Exercise>())) ?? []
-            var byName = Dictionary(uniqueKeysWithValues: existing.map { ($0.name, $0) })
-
-            for row in remote {
-                if let local = byName[row.name] {
-                    // Update fields that may have changed
-                    local.exerciseDescription   = row.description
-                    local.category              = row.category
-                    local.bodyPart              = row.bodyPart
-                    local.defaultSets           = row.defaultSets
-                    local.defaultReps           = row.defaultReps
-                    local.defaultDurationSeconds = row.defaultDurationSeconds
-                    local.notes                 = row.notes
-                } else {
-                    let exercise = Exercise(
-                        name:                   row.name,
-                        description:            row.description,
-                        category:               row.category,
-                        bodyPart:               row.bodyPart,
-                        defaultSets:            row.defaultSets,
-                        defaultReps:            row.defaultReps,
-                        defaultDurationSeconds: row.defaultDurationSeconds,
-                        notes:                  row.notes,
-                        isCustom:               false
-                    )
-                    context.insert(exercise)
-                    byName[row.name] = exercise
-                }
-            }
-
-            try? context.save()
+            try merge(remote, context: context)
         } catch {
             // Network unavailable or not signed in — seed locally so the app
             // still works offline on first launch.
             SeedData.seedIfNeeded(context: context)
         }
+    }
+
+    /// Global refreshes must never match or overwrite a private exercise with the same name.
+    @MainActor
+    static func merge(_ remote: [RemoteExercise], context: ModelContext) throws {
+        let existing = try context.fetch(FetchDescriptor<Exercise>()).filter { !$0.isCustom && $0.ownerID == nil }
+        var byName = Dictionary(grouping: existing, by: \.name).compactMapValues(\.first)
+
+        for row in remote where !row.isCustom {
+            if let local = byName[row.name] {
+                // Update fields that may have changed
+                local.exerciseDescription   = row.description
+                local.category              = row.category
+                local.bodyPart              = row.bodyPart
+                local.defaultSets           = row.defaultSets
+                local.defaultReps           = row.defaultReps
+                local.defaultDurationSeconds = row.defaultDurationSeconds
+                local.notes                 = row.notes
+            } else {
+                let exercise = Exercise(
+                    name:                   row.name,
+                    description:            row.description,
+                    category:               row.category,
+                    bodyPart:               row.bodyPart,
+                    defaultSets:            row.defaultSets,
+                    defaultReps:            row.defaultReps,
+                    defaultDurationSeconds: row.defaultDurationSeconds,
+                    notes:                  row.notes,
+                    isCustom:               false
+                )
+                context.insert(exercise)
+                byName[row.name] = exercise
+            }
+        }
+
+        try context.save()
     }
 }

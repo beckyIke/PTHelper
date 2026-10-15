@@ -16,10 +16,19 @@ final class AuthViewModel {
     private(set) var sessionExpired = false
     /// Set while the user is signing out themselves, so that sign-out isn't treated as an expiry.
     private var isSigningOut = false
+    private var expiredOwnerID: UUID?
+    private let guestExerciseOwnerID = GuestExerciseIdentity.ownerID()
 
     var isAuthorized: Bool { isSignedIn || isGuest || sessionExpired }
     var isSignedIn: Bool { session != nil }
     var currentUser: User? { session?.user }
+    /// Guest ownership survives relaunches and account switches without becoming an account record.
+    /// Account ownership remains stable through a token interruption.
+    var exerciseOwnerID: UUID? {
+        if let userID = currentUser?.id { return userID }
+        if isGuest { return guestExerciseOwnerID }
+        return sessionExpired ? expiredOwnerID : nil
+    }
 
     init() {
         isGuest = UserDefaults.standard.bool(forKey: "pthelper.isGuest")
@@ -32,11 +41,15 @@ final class AuthViewModel {
         for await (event, session) in supabase.auth.authStateChanges {
             if event == .signedOut {
                 // Only an unexpected sign-out while signed in counts as an expiry; the user's own sign-out doesn't.
-                if self.session != nil && !isSigningOut { sessionExpired = true }
+                if self.session != nil && !isSigningOut {
+                    expiredOwnerID = self.session?.user.id
+                    sessionExpired = true
+                }
                 isSigningOut = false
             }
             self.session = session
             if let session {
+                expiredOwnerID = nil
                 sessionExpired = false
                 clearGuestMode()
                 await loadProfile(userId: session.user.id)
@@ -49,6 +62,7 @@ final class AuthViewModel {
     // MARK: - Guest
 
     func continueAsGuest() {
+        expiredOwnerID = nil
         sessionExpired = false
         isGuest = true
         UserDefaults.standard.set(true, forKey: "pthelper.isGuest")
@@ -74,6 +88,7 @@ final class AuthViewModel {
     }
 
     func signOut() async {
+        expiredOwnerID = nil
         // Cleared when the resulting `.signedOut` event arrives — it's delivered asynchronously.
         isSigningOut = session != nil
         clearGuestMode()

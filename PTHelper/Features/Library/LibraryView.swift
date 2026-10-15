@@ -2,8 +2,10 @@ import SwiftUI
 import SwiftData
 
 struct LibraryView: View {
+    @Environment(\.exerciseOwnerID) private var exerciseOwnerID
     @Environment(\.modelContext) private var modelContext
-    @Query(sort: \Exercise.name) private var exercises: [Exercise]
+    @Query(sort: \Exercise.name) private var storedExercises: [Exercise]
+    private var exercises: [Exercise] { storedExercises.filter { $0.isAccessible(to: exerciseOwnerID) } }
 
     @State private var searchText = ""
     @State private var selectedCategory: ExerciseCategory?
@@ -69,7 +71,7 @@ struct LibraryView: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { showingAddExercise = true } label: {
                         Image(systemName: "plus")
-                    }
+                    }.accessibilityLabel("Add an exercise")
                 }
             }
             .sheet(isPresented: $showingAddExercise) {
@@ -92,22 +94,30 @@ struct FilterChip: View {
 }
 
 struct ExerciseRowView: View {
+    @Environment(\.isGuestExerciseOwner) private var isGuest
     let exercise: Exercise
 
     private var category: ExerciseCategory? { ExerciseCategory(rawValue: exercise.category) }
 
     var body: some View {
         HStack(spacing: 12) {
-            ExerciseIconView(exerciseName: exercise.name,
-                             fallbackSystemImage: category?.systemImage ?? "figure.walk")
+            if exercise.isCustom {
+                Image(systemName: exercise.demonstrationKind == "video" ? "video" : exercise.demonstrationKind == "image" ? "photo" : category?.systemImage ?? "figure.walk")
+                    .foregroundStyle(Color.ptAccent).frame(width: 48, height: 48)
+                    .background(Color.ptAccent.opacity(0.1), in: RoundedRectangle(cornerRadius: PTRadius.sm))
+                    .accessibilityHidden(true)
+            } else {
+                ExerciseIconView(exerciseName: exercise.name, fallbackSystemImage: category?.systemImage ?? "figure.walk")
+            }
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(exercise.name)
                     .font(.ptSerif(.body))
                 if exercise.isCustom {
-                    Image(systemName: "person.fill")
+                    Image(systemName: exercise.ownerID == nil ? "person.fill" : isGuest ? "iphone" : "lock.fill")
                         .font(.caption2)
                         .foregroundColor(.ptAccent)
+                        .accessibilityLabel(exercise.ownerID == nil ? "Custom exercise" : isGuest ? "Exercise saved on this device" : "Private exercise")
                 }
             }
             HStack(spacing: 4) {

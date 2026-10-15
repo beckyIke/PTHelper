@@ -28,9 +28,9 @@ struct ProfileView: View {
                 .symbolEffect(.wiggle, options: .repeat(.periodic(delay: 4)))
                 .ptEntrance()
             VStack(spacing: 8) {
-                Text("You're browsing as a guest")
+                Text("You're using guest mode")
                     .font(.ptSerif(.title3, weight: .semibold))
-                Text("Create a free account to save your routines, track progress, and sync across devices.")
+                Text("Your guest exercises and demonstrations are saved on this device. They remain in guest mode when you create an account.")
                     .font(.callout)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)

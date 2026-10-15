@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct SessionDetailView: View {
+    @Environment(\.exerciseOwnerID) private var ownerID
     @Environment(\.modelContext) private var modelContext
     let session: ScheduledSession
 
@@ -95,6 +96,7 @@ struct SessionDetailView: View {
         .fullScreenCover(isPresented: $showingWorkout) {
             SessionWorkoutView(session: session)
         }
+        .privateExerciseContent(allowed: session.isAccessible(to: ownerID))
     }
 }
 

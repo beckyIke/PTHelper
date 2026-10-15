@@ -49,6 +49,9 @@ enum BodyPart: String, Codable, CaseIterable, Identifiable {
     var notes: String
     var isCustom: Bool
     var createdAt: Date
+    var ownerID: UUID? = nil
+    var demonstrationFileName: String? = nil
+    var demonstrationKind: String? = nil
 
     @Relationship(deleteRule: .cascade, inverse: \RoutineExercise.exercise)
     var routineExercises: [RoutineExercise] = []

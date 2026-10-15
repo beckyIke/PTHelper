@@ -1,87 +1,182 @@
 import SwiftUI
 import SwiftData
+import PhotosUI
+import UniformTypeIdentifiers
 
 struct AddExerciseView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.exerciseOwnerID) private var ownerID
+    @Environment(\.isGuestExerciseOwner) private var isGuest
+    var exercise: Exercise? = nil
 
-    @State private var name = ""
-    @State private var description = ""
-    @State private var category = ExerciseCategory.strength
-    @State private var bodyPart = BodyPart.fullBody
-    @State private var sets = 3
-    @State private var reps = 10
-    @State private var isTimeBased = false
-    @State private var durationSeconds = 30
-    @State private var notes = ""
+    @State private var draft = CustomExerciseDraft()
+    @State private var loaded = false
+    @State private var saved = false
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var showingFiles = false
+    @State private var importing = false
+    @State private var importTask: Task<Void, Never>?
+    @State private var errorMessage: String?
 
-    var isValid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var canEdit: Bool { ownerID != nil && (exercise?.canEdit(as: ownerID) ?? true) }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Exercise Info") {
-                    TextField("Name", text: $name)
-                    Picker("Category", selection: $category) {
-                        ForEach(ExerciseCategory.allCases) { cat in
-                            Text(cat.rawValue).tag(cat)
-                        }
-                    }
-                    Picker("Body Part", selection: $bodyPart) {
-                        ForEach(BodyPart.allCases) { part in
-                            Text(part.rawValue).tag(part)
-                        }
-                    }
-                }
-
-                Section("Targets") {
-                    Stepper("Sets: \(sets)", value: $sets, in: 1...10)
-                    Toggle("Time-Based Exercise", isOn: $isTimeBased)
-                    if isTimeBased {
-                        Stepper("Duration: \(durationSeconds)s", value: $durationSeconds, in: 5...300, step: 5)
-                    } else {
-                        Stepper("Reps: \(reps)", value: $reps, in: 1...100)
-                    }
-                }
-
-                Section("Instructions") {
-                    TextField("Describe how to perform this exercise", text: $description, axis: .vertical)
-                        .lineLimit(3...8)
-                }
-
-                Section("Notes") {
-                    TextField("Any additional notes (optional)", text: $notes, axis: .vertical)
-                        .lineLimit(2...4)
+            Group {
+                if canEdit { editor }
+                else {
+                    ContentUnavailableView("Exercise unavailable", systemImage: "lock.fill",
+                        description: Text("Reopen this exercise from the account or guest library where it was created."))
                 }
             }
-            .navigationTitle("New Exercise")
+            .navigationTitle(exercise == nil ? "New Exercise" : "Edit Exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                if canEdit {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") { save() }.fontWeight(.semibold).disabled(!draft.isValid || importing)
+                    }
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Save") { save() }
-                        .fontWeight(.semibold)
-                        .disabled(!isValid)
+            }
+            .alert("Couldn’t save your changes", isPresented: Binding(
+                get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
+            )) { Button("OK") { errorMessage = nil } } message: { Text(errorMessage ?? "Please try again.") }
+            .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.image, .movie]) { result in
+                switch result {
+                case .success(let url):
+                    let kind: ExerciseMedia.Kind = UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true ? .video : .image
+                    importFile(url, kind: kind)
+                case .failure(let error): errorMessage = error.localizedDescription
                 }
+            }
+            .onChange(of: selectedPhoto) { _, item in if let item { importPhoto(item) } }
+            .onAppear {
+                guard !loaded else { return }
+                if let exercise, canEdit { draft = CustomExerciseDraft(exercise) }
+                loaded = true
+            }
+            .onDisappear {
+                importTask?.cancel()
+                if !saved { discardStagedMedia(draft.media) }
             }
         }
     }
 
+    private var editor: some View {
+        Form {
+            Section {
+                Label(isGuest ? "On this device" : "Private · Only you", systemImage: isGuest ? "iphone" : "lock.fill")
+                    .foregroundStyle(Color.ptAccent)
+            } footer: {
+                Text(isGuest
+                     ? "Your exercise and demonstration stay on this device in guest mode. They are not uploaded or synced to an account."
+                     : "Your custom exercise and demonstration are saved on this device for your account.")
+            }
+            Section("Exercise Info") {
+                TextField("Name", text: $draft.name)
+                Picker("Category", selection: $draft.category) {
+                    ForEach(ExerciseCategory.allCases) { Text($0.rawValue).tag($0) }
+                }
+                Picker("Body Part", selection: $draft.bodyPart) {
+                    ForEach(BodyPart.allCases) { Text($0.rawValue).tag($0) }
+                }
+            }
+            Section {
+                if let media = draft.media {
+                    ExerciseMediaView(media: media).frame(height: 240)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                }
+                if importing { ProgressView("Preparing demonstration…") }
+                PhotosPicker(selection: $selectedPhoto, matching: .any(of: [.images, .videos])) {
+                    Label(draft.media == nil ? "Choose photo or video" : "Replace photo or video", systemImage: "photo.on.rectangle")
+                }.disabled(importing)
+                Button { showingFiles = true } label: { Label("Choose from Files", systemImage: "folder") }
+                    .disabled(importing)
+                if draft.media != nil {
+                    Button("Remove demonstration", role: .destructive) {
+                        discardStagedMedia(draft.media)
+                        draft.media = nil
+                        selectedPhoto = nil
+                    }.disabled(importing)
+                }
+            } header: { Text("Demonstration") } footer: {
+                Text("Add one image or video, up to 200 MB. It appears here and while you perform the exercise.")
+            }
+            Section("Targets") {
+                Stepper("Sets: \(draft.sets)", value: $draft.sets, in: 1...20)
+                Toggle("Time-Based Exercise", isOn: $draft.isTimeBased)
+                if draft.isTimeBased {
+                    Stepper("Duration: \(draft.seconds)s", value: $draft.seconds, in: 5...600, step: 5)
+                } else {
+                    Stepper("Reps: \(draft.reps)", value: $draft.reps, in: 1...100)
+                }
+            }
+            Section("Instructions") {
+                TextField("Describe how to perform this exercise", text: $draft.instructions, axis: .vertical).lineLimit(3...8)
+            }
+            Section("Notes") {
+                TextField("Any additional notes (optional)", text: $draft.notes, axis: .vertical).lineLimit(2...4)
+            }
+        }
+    }
+
+    private func importPhoto(_ item: PhotosPickerItem) {
+        guard let ownerID else { return }
+        importTask?.cancel()
+        importing = true
+        importTask = Task {
+            do {
+                guard let picked = try await item.loadTransferable(type: ImportedExerciseFile.self) else {
+                    throw ExerciseMediaStore.MediaError.unsupported
+                }
+                defer { try? FileManager.default.removeItem(at: picked.url) }
+                let media = try await ExerciseMediaStore.shared.importFile(picked.url, kind: picked.kind, ownerID: ownerID)
+                await accept(media)
+            } catch {
+                if !Task.isCancelled { errorMessage = error.localizedDescription }
+            }
+            if !Task.isCancelled { importing = false; selectedPhoto = nil }
+        }
+    }
+
+    private func importFile(_ url: URL, kind: ExerciseMedia.Kind) {
+        guard let ownerID else { return }
+        importTask?.cancel()
+        importing = true
+        importTask = Task {
+            do {
+                let media = try await ExerciseMediaStore.shared.importFile(url, kind: kind, ownerID: ownerID)
+                await accept(media)
+            } catch {
+                if !Task.isCancelled { errorMessage = error.localizedDescription }
+            }
+            if !Task.isCancelled { importing = false }
+        }
+    }
+
+    private func accept(_ media: ExerciseMedia) async {
+        guard !Task.isCancelled, media.ownerID == ownerID else {
+            await ExerciseMediaStore.shared.remove(media)
+            return
+        }
+        discardStagedMedia(draft.media)
+        draft.media = media
+    }
+
+    private func discardStagedMedia(_ media: ExerciseMedia?) {
+        guard let media, media != exercise?.demonstration else { return }
+        Task { await ExerciseMediaStore.shared.remove(media) }
+    }
+
     private func save() {
-        let exercise = Exercise(
-            name: name.trimmingCharacters(in: .whitespaces),
-            description: description,
-            category: category.rawValue,
-            bodyPart: bodyPart.rawValue,
-            defaultSets: sets,
-            defaultReps: isTimeBased ? 0 : reps,
-            defaultDurationSeconds: isTimeBased ? durationSeconds : 0,
-            notes: notes,
-            isCustom: true
-        )
-        modelContext.insert(exercise)
-        dismiss()
+        let oldMedia = exercise?.demonstration
+        do {
+            try CustomExerciseService.save(draft, editing: exercise, ownerID: ownerID, context: modelContext)
+            saved = true
+            if let oldMedia, oldMedia != draft.media { Task { await ExerciseMediaStore.shared.remove(oldMedia) } }
+            dismiss()
+        } catch { errorMessage = error.localizedDescription }
     }
 }

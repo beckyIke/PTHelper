@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct RoutineDetailView: View {
+    @Environment(\.exerciseOwnerID) private var ownerID
     @Environment(\.modelContext) private var modelContext
     @Bindable var routine: Routine
 
@@ -183,6 +184,7 @@ struct RoutineDetailView: View {
         }) { session in
             SessionWorkoutView(session: session)
         }
+        .privateExerciseContent(allowed: routine.isAccessible(to: ownerID))
     }
 
     private func startWorkout() {

@@ -7,6 +7,9 @@ struct ContentView: View {
     var body: some View {
         if authVM.isAuthorized {
             MainTabView()
+                .environment(\.exerciseOwnerID, authVM.exerciseOwnerID)
+                .environment(\.isGuestExerciseOwner, authVM.isGuest && !authVM.isSignedIn)
+                .id(authVM.exerciseOwnerID)
         } else {
             AuthView()
         }
@@ -68,8 +71,10 @@ struct MainTabView: View {
 /// Mini-player style accessory above the tab bar: today's next session with a one-tap start,
 /// or the next upcoming session when today is a rest day.
 private struct NextSessionAccessory: View {
+    @Environment(\.exerciseOwnerID) private var exerciseOwnerID
     @Query(filter: #Predicate<ScheduledSession> { !$0.isCompleted }, sort: \ScheduledSession.scheduledDate)
-    private var pending: [ScheduledSession]
+    private var storedPending: [ScheduledSession]
+    private var pending: [ScheduledSession] { storedPending.filter { $0.isAccessible(to: exerciseOwnerID) } }
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
     let onStart: (ScheduledSession) -> Void

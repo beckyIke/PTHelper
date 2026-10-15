@@ -20,6 +20,7 @@ enum RecurrenceType: String, CaseIterable, Identifiable {
 @Model final class Routine {
     var name: String
     var createdAt: Date
+    var ownerID: UUID? = nil
 
     // Recurrence — stored as raw strings so SwiftData doesn't need Codable enums
     var recurrenceType: String = RecurrenceType.none.rawValue

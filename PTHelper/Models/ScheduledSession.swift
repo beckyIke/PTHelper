@@ -6,6 +6,7 @@ import SwiftData
     var isCompleted: Bool
     var completedAt: Date?
     var workoutCheckpoint: Data? = nil
+    var ownerID: UUID? = nil
 
     var routine: Routine?
 
@@ -14,6 +15,7 @@ import SwiftData
 
     init(routine: Routine, scheduledDate: Date) {
         self.routine = routine
+        self.ownerID = routine.ownerID
         self.scheduledDate = scheduledDate
         self.isCompleted = false
     }

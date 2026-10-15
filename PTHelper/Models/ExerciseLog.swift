@@ -13,6 +13,7 @@ import SwiftData
     /// Position in the recorded workout, so saving review edits updates the same log.
     /// Optional to preserve existing stores and logs created outside a routine.
     var workoutExerciseIndex: Int? = nil
+    var ownerID: UUID? = nil
 
     var exercise: Exercise?
     var session: ScheduledSession?
@@ -28,6 +29,7 @@ import SwiftData
     ) {
         self.exercise = exercise
         self.session = session
+        self.ownerID = session?.ownerID ?? exercise.ownerID
         self.setsCompleted = setsCompleted
         self.repsCompleted = repsCompleted
         self.durationSeconds = durationSeconds

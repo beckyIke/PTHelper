@@ -2,8 +2,10 @@ import SwiftUI
 import SwiftData
 
 struct ScheduleView: View {
+    @Environment(\.exerciseOwnerID) private var exerciseOwnerID
     @Environment(\.modelContext) private var modelContext
-    @Query(sort: \ScheduledSession.scheduledDate) private var sessions: [ScheduledSession]
+    @Query(sort: \ScheduledSession.scheduledDate) private var storedSessions: [ScheduledSession]
+    private var sessions: [ScheduledSession] { storedSessions.filter { $0.isAccessible(to: exerciseOwnerID) } }
 
     @State private var showingAddSession = false
 

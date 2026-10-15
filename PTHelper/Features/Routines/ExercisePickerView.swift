@@ -2,12 +2,15 @@ import SwiftUI
 import SwiftData
 
 struct ExercisePickerView: View {
+    @Environment(\.exerciseOwnerID) private var exerciseOwnerID
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Exercise.name) private var exercises: [Exercise]
+    @Query(sort: \Exercise.name) private var storedExercises: [Exercise]
+    private var exercises: [Exercise] { storedExercises.filter { $0.isAccessible(to: exerciseOwnerID) } }
 
     let routine: Routine
 
+    @State private var showingNewExercise = false
     @State private var searchText = ""
     @State private var selectedCategory: ExerciseCategory?
     @State private var recentlyAdded: Set<PersistentIdentifier> = []
@@ -78,7 +81,11 @@ struct ExercisePickerView: View {
             .searchable(text: $searchText, prompt: "Search exercises")
             .navigationTitle("Add Exercise")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showingNewExercise) { AddExerciseView() }
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { showingNewExercise = true } label: { Label("New exercise", systemImage: "plus") }
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { dismiss() }
                         .fontWeight(.semibold)
@@ -88,6 +95,8 @@ struct ExercisePickerView: View {
     }
 
     private func addExercise(_ exercise: Exercise) {
+        guard exercise.isAccessible(to: exerciseOwnerID), routine.isAccessible(to: exerciseOwnerID) else { return }
+        routine.includePrivateExercise(exercise)
         let re = RoutineExercise(
             exercise: exercise,
             sets: exercise.defaultSets,

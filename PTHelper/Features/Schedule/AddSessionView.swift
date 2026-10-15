@@ -2,9 +2,11 @@ import SwiftUI
 import SwiftData
 
 struct AddSessionView: View {
+    @Environment(\.exerciseOwnerID) private var exerciseOwnerID
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Routine.name) private var routines: [Routine]
+    @Query(sort: \Routine.name) private var storedRoutines: [Routine]
+    private var routines: [Routine] { storedRoutines.filter { $0.isAccessible(to: exerciseOwnerID) } }
 
     let preselectedRoutine: Routine?
 

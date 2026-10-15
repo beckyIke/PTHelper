@@ -2,8 +2,11 @@ import SwiftUI
 import SwiftData
 
 struct ActivityView: View {
-    @Query(sort: \ExerciseLog.completedAt, order: .reverse) private var allLogs: [ExerciseLog]
-    @Query(sort: \ScheduledSession.scheduledDate, order: .reverse) private var allSessions: [ScheduledSession]
+    @Environment(\.exerciseOwnerID) private var exerciseOwnerID
+    @Query(sort: \ExerciseLog.completedAt, order: .reverse) private var storedAllLogs: [ExerciseLog]
+    private var allLogs: [ExerciseLog] { storedAllLogs.filter { $0.isAccessible(to: exerciseOwnerID) } }
+    @Query(sort: \ScheduledSession.scheduledDate, order: .reverse) private var storedAllSessions: [ScheduledSession]
+    private var allSessions: [ScheduledSession] { storedAllSessions.filter { $0.isAccessible(to: exerciseOwnerID) } }
 
     /// Drives the entrance animations; reset on disappear so they replay each time the tab opens.
     @State private var appeared = false

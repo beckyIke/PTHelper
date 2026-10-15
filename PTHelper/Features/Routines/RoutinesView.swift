@@ -2,8 +2,10 @@ import SwiftUI
 import SwiftData
 
 struct RoutinesView: View {
+    @Environment(\.exerciseOwnerID) private var exerciseOwnerID
     @Environment(\.modelContext) private var modelContext
-    @Query(sort: \Routine.createdAt, order: .reverse) private var routines: [Routine]
+    @Query(sort: \Routine.createdAt, order: .reverse) private var storedRoutines: [Routine]
+    private var routines: [Routine] { storedRoutines.filter { $0.isAccessible(to: exerciseOwnerID) } }
 
     @State private var showingAddRoutine = false
     @State private var newRoutineName = ""

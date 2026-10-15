@@ -2,6 +2,8 @@ import SwiftUI
 import SwiftData
 
 struct ExerciseDetailView: View {
+    @Environment(\.exerciseOwnerID) private var ownerID
+    @Environment(\.isGuestExerciseOwner) private var isGuest
     @Environment(\.modelContext) private var modelContext
     @Bindable var exercise: Exercise
 
@@ -9,24 +11,27 @@ struct ExerciseDetailView: View {
     @State private var isEditing = false
 
     var recentLogs: [ExerciseLog] {
-        exercise.logs.sorted { $0.completedAt > $1.completedAt }.prefix(5).map { $0 }
+        exercise.logs.filter { $0.isAccessible(to: ownerID) }.sorted { $0.completedAt > $1.completedAt }.prefix(5).map { $0 }
     }
 
     var body: some View {
         List {
-            if let animation = ExerciseAnimation.named(exercise.name) {
-                Section {
-                    ExerciseFigureView(animation: animation)
-                        .padding(PTSpacing.md)
-                        .frame(maxWidth: .infinity)
-                        .ptGlass()
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                        .ptEntrance()
-                }
+            Section("Demonstration") {
+                ExerciseDemonstrationView(exercise: exercise)
+                    .frame(height: 280)
+                    .frame(maxWidth: .infinity)
+                    .padding(PTSpacing.md)
+                    .ptGlass()
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .ptEntrance()
             }
 
             Section("Details") {
+                if exercise.ownerID != nil {
+                    Label(isGuest ? "On this device" : "Private · Only you", systemImage: isGuest ? "iphone" : "lock.fill")
+                        .foregroundStyle(Color.ptAccent)
+                }
                 LabeledContent("Category", value: exercise.category)
                 LabeledContent("Body Part", value: exercise.bodyPart)
                 LabeledContent("Default Sets", value: "\(exercise.defaultSets)")
@@ -103,6 +108,11 @@ struct ExerciseDetailView: View {
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
+            if exercise.canEdit(as: ownerID) {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Edit") { isEditing = true }
+                }
+            }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     showingAddToRoutine = true
@@ -111,8 +121,10 @@ struct ExerciseDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $isEditing) { AddExerciseView(exercise: exercise) }
         .sheet(isPresented: $showingAddToRoutine) {
             AddToRoutineView(exercise: exercise)
         }
+        .privateExerciseContent(allowed: exercise.isAccessible(to: ownerID))
     }
 }

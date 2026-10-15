@@ -4,6 +4,7 @@ import AVFoundation
 internal import Combine
 
 struct SessionWorkoutView: View {
+    @Environment(\.exerciseOwnerID) private var ownerID
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -46,7 +47,7 @@ struct SessionWorkoutView: View {
         return exercises[index]
     }
     private var exercise: Exercise? { routineExercise?.exercise }
-    private var animation: ExerciseAnimation? { exercise.flatMap { ExerciseAnimation.named($0.name) } }
+    private var animation: ExerciseAnimation? { exercise?.bundledAnimation }
     private var scrollControls: Bool { dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact }
     private var accent: Color { player.phase == .rest ? .ptSecondary : .ptAccent }
     private var phaseLabel: String {
@@ -147,6 +148,7 @@ struct SessionWorkoutView: View {
         }
         .onDisappear { pause(); if !saved { checkpoint() } }
         .sensoryFeedback(.impact(weight: .medium), trigger: hapticTrigger)
+        .privateExerciseContent(allowed: session.isAccessible(to: ownerID))
     }
 
     private var header: some View {
@@ -240,15 +242,13 @@ struct SessionWorkoutView: View {
     private func movementStage(height: CGFloat) -> some View {
         ZStack {
             Color.ptBackground
-            if let animation {
-                // The existing artwork, renderer, frame data and playback speed stay unchanged.
-                ExerciseFigureView(animation: animation, isPlaying: player.isRunning && sheet == nil && !audio.isSpeaking)
+            if let exercise {
+                // Built-in stick figures retain their original renderer, timing and movement data.
+                ExerciseDemonstrationView(exercise: exercise, isPlaying: player.isRunning && sheet == nil && !audio.isSpeaking)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("workout.animation")
-            } else {
-                ContentUnavailableView("Follow your instructions", systemImage: "figure.mind.and.body",
-                                       description: Text("Open the guide below to review this exercise."))
             }
+
         }
         .frame(height: height)
         .overlay(alignment: .topLeading) {
@@ -258,11 +258,13 @@ struct SessionWorkoutView: View {
                 .allowsHitTesting(false)
         }
         .overlay(alignment: .bottomTrailing) {
-            Button { open(.instructions) } label: {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.subheadline).frame(width: 44, height: 44)
-            }.foregroundStyle(WorkoutStyle.muted).padding(4)
-                .accessibilityLabel("Open movement guidance")
+            if exercise?.demonstration == nil {
+                Button { open(.instructions) } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.subheadline).frame(width: 44, height: 44)
+                }.foregroundStyle(WorkoutStyle.muted).padding(4)
+                    .accessibilityLabel("Open movement guidance")
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 24))
     }
