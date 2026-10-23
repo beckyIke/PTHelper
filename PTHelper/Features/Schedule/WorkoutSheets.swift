@@ -255,7 +255,12 @@ struct WorkoutResultCard: View {
             }
             DisclosureGroup("Notes, pain & history", isExpanded: $details) {
                 VStack(alignment: .leading, spacing: 14) {
+                    Toggle("Report pain rating", isOn: Binding(
+                        get: { result.painWasReported == true },
+                        set: { result.painWasReported = $0 }
+                    ))
                     Stepper("Pain: \(result.painLevel)/10", value: $result.painLevel, in: 0...10)
+                        .onChange(of: result.painLevel) { _, _ in result.painWasReported = true }
                     TextField("Notes (optional)", text: $result.notes, axis: .vertical).lineLimit(2...5)
                     ForEach(result.history) { event in
                         VStack(alignment: .leading, spacing: 4) {

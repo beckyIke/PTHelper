@@ -39,6 +39,7 @@ enum WorkoutRecorder {
         let completionDate = session.completedAt ?? now
         var inserted: [ExerciseLog] = []
         var updated: [LogSnapshot] = []
+        var queueChange: ClinicalQueue.Change?
         do {
             for (index, re) in exercises.enumerated() {
                 guard let exercise = re.exercise else { continue }
@@ -65,8 +66,10 @@ enum WorkoutRecorder {
             session.isCompleted = true
             session.completedAt = completionDate
             session.workoutCheckpoint = nil
+            queueChange = try ClinicalQueue.prepare(player, session: session, context: context, performedAt: completionDate)
             try context.save()
         } catch {
+            queueChange?.undo(context: context)
             inserted.forEach {
                 $0.session = nil
                 $0.exercise = nil

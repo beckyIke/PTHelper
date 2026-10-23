@@ -63,6 +63,8 @@ nonisolated struct WorkoutResult: Codable, Equatable {
     var history: [Event] = []
     var reason = ""
     var painLevel = 0
+    /// Missing in older checkpoints. Clinical reporting never assumes an untouched zero was reported.
+    var painWasReported: Bool? = nil
     var notes = ""
     var hasWork: Bool { completedSteps > 0 || activeSeconds > 0 }
 

@@ -68,6 +68,11 @@ struct ProfileView: View {
     @ViewBuilder
     private var profileContent: some View {
         List {
+            if ClinicalConfiguration.current() != nil && authVM.isSignedIn {
+                Section {
+                    NavigationLink("Clinic care") { ClinicalCareView() }
+                }
+            }
             // Account info
             Section {
                 if let email = authVM.currentUser?.email {

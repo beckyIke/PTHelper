@@ -14,14 +14,19 @@ enum WorkoutLauncher {
     /// Only when nothing is pending today does it create (and save) a new session.
     static func start(_ routine: Routine, context: ModelContext, now: Date = Date(),
                       calendar: Calendar = .current) -> Launch {
+        var assignmentCalendar = calendar
+        if let zone = routine.clinicalTimeZone, let timeZone = TimeZone(identifier: zone) {
+            assignmentCalendar.timeZone = timeZone
+        }
         let scheduledToday = routine.sessions
-            .filter { !$0.isCompleted && calendar.isDate($0.scheduledDate, inSameDayAs: now) }
+            .filter { !$0.isCompleted && $0.clinicalCancelled != true && assignmentCalendar.isDate($0.scheduledDate, inSameDayAs: now) }
             .min { $0.scheduledDate < $1.scheduledDate }
         if let scheduledToday {
             return Launch(session: scheduledToday, isAdHoc: false)
         }
 
         let session = ScheduledSession(routine: routine, scheduledDate: now)
+        if routine.clinicalAssignmentID != nil { session.clinicalSource = "manual" }
         context.insert(session)
         // Save now so the session's ID is permanent. Otherwise the first autosave mid-workout changes the ID,
         // and `.sheet(item:)` dismisses and re-presents the workout from the start.

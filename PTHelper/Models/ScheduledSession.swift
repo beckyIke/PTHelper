@@ -7,6 +7,13 @@ import SwiftData
     var completedAt: Date?
     var workoutCheckpoint: Data? = nil
     var ownerID: UUID? = nil
+    var clinicalSessionID: UUID? = nil
+    var clinicalOccurrenceID: UUID? = nil
+    var clinicalSource: String? = nil
+    var clinicalCancelled: Bool? = nil
+    var clinicalRevision: Int? = nil
+    var clinicalSyncedRevision: Int? = nil
+    var clinicalLastSubmission: Data? = nil
 
     var routine: Routine?
 
@@ -18,6 +25,10 @@ import SwiftData
         self.ownerID = routine.ownerID
         self.scheduledDate = scheduledDate
         self.isCompleted = false
+        if routine.clinicalAssignmentID != nil {
+            clinicalSessionID = UUID()
+            clinicalSource = "scheduled"
+        }
     }
 }
 

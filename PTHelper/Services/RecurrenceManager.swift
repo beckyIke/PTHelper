@@ -13,6 +13,7 @@ struct RecurrenceManager {
         guard let endDate = calendar.date(byAdding: .weekOfYear, value: weeksAhead, to: today) else { return }
 
         for routine in routines {
+            guard routine.clinicalAssignmentID == nil else { continue } // Server owns clinical recurrence.
             let recurrence = routine.recurrence
             guard recurrence != .none else { continue }
 

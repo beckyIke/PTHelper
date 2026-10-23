@@ -21,6 +21,13 @@ enum RecurrenceType: String, CaseIterable, Identifiable {
     var name: String
     var createdAt: Date
     var ownerID: UUID? = nil
+    /// Populated only in a separate patient/clinic clinical container, never by sign-in migration.
+    var clinicalClinicID: UUID? = nil
+    var clinicalPatientID: UUID? = nil
+    var clinicalAssignmentID: UUID? = nil
+    var clinicalVersionID: UUID? = nil
+    var clinicalTimeZone: String? = nil
+    var clinicalStatus: String? = nil
 
     // Recurrence — stored as raw strings so SwiftData doesn't need Codable enums
     var recurrenceType: String = RecurrenceType.none.rawValue
@@ -86,6 +93,7 @@ extension Routine {
     var order: Int
     var notes: String
     var perSide: Bool
+    var prescribedRestSeconds: Int? = nil
 
     var routine: Routine?
     var exercise: Exercise?
