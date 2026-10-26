@@ -101,6 +101,7 @@ struct ExerciseAnimation: Decodable {
 
     let name: String
     let fps: Double
+    let loops: Bool
     /// Limbs on this side normally sit behind the body, drawn in the style's secondary shade.
     let farSide: Side
     /// Optional layering override for an arm reaching across the torso; its color stays unchanged.
@@ -131,19 +132,26 @@ struct ExerciseAnimation: Decodable {
                          "lHip", "rHip", "lKnee", "rKnee", "lAnkle", "rAnkle"]
 
     private enum CodingKeys: String, CodingKey {
-        case name, fps, farSide, foregroundArm, foregroundLeg, armsInFront, showsFeet, frames, props, glows, trails, face, focus, figureStyle, cues
+        case name, fps, loops, farSide, foregroundArm, foregroundLeg, armsInFront, showsFeet, frames, props, glows, trails, face, focus, figureStyle, cues
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         name = try container.decode(String.self, forKey: .name)
         fps = try container.decode(Double.self, forKey: .fps)
+        loops = try container.decodeIfPresent(Bool.self, forKey: .loops) ?? true
         farSide = try container.decodeIfPresent(Side.self, forKey: .farSide) ?? .left
         foregroundArm = try container.decodeIfPresent(Side.self, forKey: .foregroundArm)
         foregroundLeg = try container.decodeIfPresent(Side.self, forKey: .foregroundLeg)
         armsInFront = try container.decodeIfPresent(Bool.self, forKey: .armsInFront) ?? false
         showsFeet = try container.decodeIfPresent(Bool.self, forKey: .showsFeet) ?? false
         let raw = try container.decode([[String: [Double]]].self, forKey: .frames)
+        guard fps.isFinite, fps > 0, fps <= 120, raw.count <= 10_000,
+              raw.allSatisfy({ frame in
+                  !frame.isEmpty && frame.values.allSatisfy { $0.count == 2 && $0.allSatisfy { $0.isFinite } }
+              }) else {
+            throw DecodingError.dataCorruptedError(forKey: .frames, in: container, debugDescription: "Invalid animation frames or frame rate")
+        }
         frames = raw.map { frame in frame.mapValues { CGPoint(x: $0[0], y: $0[1]) } }
         props = try container.decodeIfPresent([Prop].self, forKey: .props) ?? []
         glows = try container.decodeIfPresent([Glow].self, forKey: .glows) ?? []
@@ -164,6 +172,8 @@ struct ExerciseAnimation: Decodable {
     /// Fractional frame position for a time, looping.
     func framePosition(at time: TimeInterval) -> Double {
         guard !frames.isEmpty else { return 0 }
+        guard time.isFinite else { return 0 }
+        if !loops { return min(Double(frames.count - 1), max(0, time * fps)) }
         var position = (time * fps).truncatingRemainder(dividingBy: Double(frames.count))
         if position < 0 { position += Double(frames.count) }
         return position
@@ -176,9 +186,11 @@ struct ExerciseAnimation: Decodable {
 
     func pose(atFrame position: Double) -> Pose {
         guard frames.count > 1 else { return frames.first ?? [:] }
-        let index = Int(position) % frames.count
-        let next = (index + 1) % frames.count
-        let w = position - Double(Int(position))
+        let safe = position.isFinite ? max(0, position) : 0
+        let wrapped = safe.truncatingRemainder(dividingBy: Double(frames.count))
+        let index = Int(loops ? wrapped : min(safe, Double(frames.count - 1)))
+        let next = loops ? (index + 1) % frames.count : min(index + 1, frames.count - 1)
+        let w = safe - floor(safe)
         return frames[index].merging(frames[next]) { a, b in
             CGPoint(x: a.x + (b.x - a.x) * w, y: a.y + (b.y - a.y) * w)
         }

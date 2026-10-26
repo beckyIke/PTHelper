@@ -14,6 +14,7 @@ import WatchConnectivity
     private var lastSchedule: WatchSchedule?
     private var confirmedReminderDates: [UUID: Date] = [:]
     private var sentImages = Set<String>()
+    private var sentAnimations = Set<String>()
     private var imageTask: Task<Void, Never>?
     private let defaults = UserDefaults.standard
     private var connection: WCSession? { WCSession.isSupported() ? .default : nil }
@@ -39,6 +40,7 @@ import WatchConnectivity
         defaults.set(accountID?.uuidString, forKey: "watch.account")
         setReminderOwnership(false)
         sentImages.removeAll()
+        sentAnimations.removeAll()
         imageTask?.cancel()
     }
 
@@ -86,15 +88,40 @@ import WatchConnectivity
         let keys = Set(schedule.sessions.flatMap(\.exercises).compactMap(\.imageKey))
         let media = sessions.flatMap { $0.routine?.exercises ?? [] }.compactMap { $0.exercise?.demonstration }
             .filter { keys.contains($0.fileName) && !sentImages.contains($0.fileName) }
+        let animationKeys = Set(schedule.sessions.flatMap(\.exercises).compactMap(\.generatedAnimationKey))
+        let animations = sessions.flatMap { $0.routine?.exercises ?? [] }.compactMap { $0.exercise?.generatedAnimation }
+            .filter { animationKeys.contains($0.fileName) && !sentAnimations.contains($0.fileName) }
         let account = accountID
         let currentEpoch = epoch
         imageTask?.cancel()
         imageTask = Task { [weak self] in
+            for item in animations {
+                guard let self, !Task.isCancelled, account == accountID, currentEpoch == epoch else { return }
+                guard !sentAnimations.contains(item.fileName) else { continue }
+                do {
+                    let url = try await GeneratedAnimationStore.shared.export(item, viewerID: account)
+                    guard !Task.isCancelled, account == accountID, currentEpoch == epoch,
+                          let connection, connection.activationState == .activated else {
+                        try? FileManager.default.removeItem(at: url)
+                        return
+                    }
+                    connection.transferFile(url, metadata: ["animationKey": item.fileName,
+                        "accountID": account?.uuidString ?? "", "epoch": currentEpoch.uuidString])
+                    sentAnimations.insert(item.fileName)
+                } catch {
+                    if !Task.isCancelled { errorMessage = "An exercise animation couldn’t sync. Try syncing again from your watch." }
+                }
+            }
             for item in media {
                 guard let self, !Task.isCancelled, account == accountID, currentEpoch == epoch else { return }
                 guard !sentImages.contains(item.fileName) else { continue }
-                if let url = try? await WatchImageExporter.shared.export(item, viewerID: account), !Task.isCancelled {
-                    connection?.transferFile(url, metadata: ["imageKey": item.fileName,
+                if let url = try? await WatchImageExporter.shared.export(item, viewerID: account) {
+                    guard !Task.isCancelled, account == accountID, currentEpoch == epoch,
+                          let connection, connection.activationState == .activated else {
+                        try? FileManager.default.removeItem(at: url)
+                        return
+                    }
+                    connection.transferFile(url, metadata: ["imageKey": item.fileName,
                         "accountID": account?.uuidString ?? "", "epoch": currentEpoch.uuidString])
                     sentImages.insert(item.fileName)
                 }
@@ -116,6 +143,7 @@ import WatchConnectivity
         if info["sync"] as? Bool == true {
             lastSchedule = nil
             sentImages.removeAll()
+            sentAnimations.removeAll()
             await WorkoutReminders.shared.refresh()
         }
         // Send images only after the watch applies the matching context. File transfers and context
@@ -174,6 +202,7 @@ import WatchConnectivity
             self.setReminderOwnership(false)
             self.lastSchedule = nil
             self.sentImages.removeAll()
+            self.sentAnimations.removeAll()
             session.activate()
         }
     }
@@ -194,6 +223,9 @@ import WatchConnectivity
         Task { @MainActor in
             if error != nil, let key = fileTransfer.file.metadata?["imageKey"] as? String {
                 self.sentImages.remove(key)
+            }
+            if error != nil, let key = fileTransfer.file.metadata?["animationKey"] as? String {
+                self.sentAnimations.remove(key)
             }
             try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
         }

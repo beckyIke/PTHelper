@@ -8,14 +8,17 @@ struct ExerciseFigureView: View {
     var isPlaying = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var startDate = Date()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var clock = ExerciseAnimationClock()
+
+    private var shouldPlay: Bool { isPlaying && !reduceMotion && scenePhase == .active }
 
     var body: some View {
         let renderer = ExerciseFigureRenderer(animation: animation)
-        TimelineView(.animation(paused: !isPlaying || reduceMotion)) { context in
+        TimelineView(.animation(paused: !shouldPlay)) { context in
             let position = reduceMotion
                 ? Double(animation.stillFrame)
-                : animation.framePosition(at: context.date.timeIntervalSince(startDate))
+                : animation.framePosition(at: clock.time(at: context.date))
             Canvas { canvas, size in
                 renderer.draw(atFrame: position, in: &canvas, size: size)
             }
@@ -26,6 +29,9 @@ struct ExerciseFigureView: View {
         .accessibilityLabel("Animation showing how to do \(animation.name)")
         .accessibilityValue(animation.cues.map(\.label).joined(separator: ". "))
         .accessibilityAddTraits(.isImage)
+        .onAppear { clock.restart(playing: shouldPlay) }
+        .onChange(of: shouldPlay) { _, playing in clock.setPlaying(playing) }
+        .onChange(of: animation.name) { _, _ in clock.restart(playing: shouldPlay) }
     }
 }
 

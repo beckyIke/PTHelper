@@ -52,6 +52,8 @@ enum BodyPart: String, Codable, CaseIterable, Identifiable {
     var ownerID: UUID? = nil
     var demonstrationFileName: String? = nil
     var demonstrationKind: String? = nil
+    /// Assigned only after the creator approves the video-derived animation.
+    var generatedAnimationFileName: String? = nil
 
     @Relationship(deleteRule: .cascade, inverse: \RoutineExercise.exercise)
     var routineExercises: [RoutineExercise] = []

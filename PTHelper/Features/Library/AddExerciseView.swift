@@ -15,6 +15,7 @@ struct AddExerciseView: View {
     @State private var saved = false
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var showingFiles = false
+    @State private var showingAnimationEditor = false
     @State private var importing = false
     @State private var importTask: Task<Void, Never>?
     @State private var errorMessage: String?
@@ -51,6 +52,24 @@ struct AddExerciseView: View {
                 case .failure(let error): errorMessage = error.localizedDescription
                 }
             }
+            .sheet(isPresented: $showingAnimationEditor) {
+                if let media = draft.media, media.kind == .video {
+                    VideoAnimationEditor(media: media, exerciseName: draft.name) { reference in
+                        guard reference.ownerID == ownerID, draft.media == media else {
+                            Task { await GeneratedAnimationStore.shared.remove(reference) }
+                            return
+                        }
+                        discardStagedAnimation(draft.generatedAnimation)
+                        draft.generatedAnimation = reference
+                    }
+                }
+            }
+            .onChange(of: ownerID) { _, _ in
+                importTask?.cancel()
+                discardStagedMedia(draft.media)
+                discardStagedAnimation(draft.generatedAnimation)
+                dismiss()
+            }
             .onChange(of: selectedPhoto) { _, item in if let item { importPhoto(item) } }
             .onAppear {
                 guard !loaded else { return }
@@ -59,7 +78,10 @@ struct AddExerciseView: View {
             }
             .onDisappear {
                 importTask?.cancel()
-                if !saved { discardStagedMedia(draft.media) }
+                if !saved {
+                    discardStagedMedia(draft.media)
+                    discardStagedAnimation(draft.generatedAnimation)
+                }
             }
         }
     }
@@ -88,6 +110,20 @@ struct AddExerciseView: View {
                     ExerciseMediaView(media: media).frame(height: 240)
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
+                if let reference = draft.generatedAnimation {
+                    GeneratedExerciseFigureView(reference: reference).frame(height: 240)
+                    Label("Approved animation · Used during workouts", systemImage: "checkmark.circle")
+                        .font(.footnote).foregroundStyle(Color.ptAccent)
+                    Button("Use original video instead") {
+                        discardStagedAnimation(draft.generatedAnimation)
+                        draft.generatedAnimation = nil
+                    }.disabled(importing)
+                }
+                if draft.media?.kind == .video {
+                    Button { showingAnimationEditor = true } label: {
+                        Label(draft.generatedAnimation == nil ? "Create stick figure from video" : "Replace stick figure animation", systemImage: "figure.flexibility")
+                    }.disabled(importing)
+                }
                 if importing { ProgressView("Preparing demonstration…") }
                 PhotosPicker(selection: $selectedPhoto, matching: .any(of: [.images, .videos])) {
                     Label(draft.media == nil ? "Choose photo or video" : "Replace photo or video", systemImage: "photo.on.rectangle")
@@ -97,12 +133,14 @@ struct AddExerciseView: View {
                 if draft.media != nil {
                     Button("Remove demonstration", role: .destructive) {
                         discardStagedMedia(draft.media)
+                        discardStagedAnimation(draft.generatedAnimation)
+                        draft.generatedAnimation = nil
                         draft.media = nil
                         selectedPhoto = nil
                     }.disabled(importing)
                 }
             } header: { Text("Demonstration") } footer: {
-                Text("Add one image or video, up to 200 MB. It appears here and while you perform the exercise.")
+                Text("Add one image or video, up to 200 MB. Videos can become stick figure animations after you review and approve the movement.")
             }
             Section("Targets") {
                 Stepper("Sets: \(draft.sets)", value: $draft.sets, in: 1...20)
@@ -162,6 +200,8 @@ struct AddExerciseView: View {
             return
         }
         discardStagedMedia(draft.media)
+        discardStagedAnimation(draft.generatedAnimation)
+        draft.generatedAnimation = nil
         draft.media = media
     }
 
@@ -170,12 +210,21 @@ struct AddExerciseView: View {
         Task { await ExerciseMediaStore.shared.remove(media) }
     }
 
+    private func discardStagedAnimation(_ reference: GeneratedExerciseAnimation?) {
+        guard let reference, reference != exercise?.generatedAnimation else { return }
+        Task { await GeneratedAnimationStore.shared.remove(reference) }
+    }
+
     private func save() {
         let oldMedia = exercise?.demonstration
+        let oldAnimation = exercise?.generatedAnimation
         do {
             try CustomExerciseService.save(draft, editing: exercise, ownerID: ownerID, context: modelContext)
             saved = true
             if let oldMedia, oldMedia != draft.media { Task { await ExerciseMediaStore.shared.remove(oldMedia) } }
+            if let oldAnimation, oldAnimation != draft.generatedAnimation {
+                Task { await GeneratedAnimationStore.shared.remove(oldAnimation) }
+            }
             dismiss()
         } catch { errorMessage = error.localizedDescription }
     }

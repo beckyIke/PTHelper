@@ -65,4 +65,39 @@ struct WorkoutPresentationTests {
         }
         print("Workout preview images: \(directory.path)")
     }
+    @Test func capturesVideoAnimationEditor() async throws {
+        let owner = UUID()
+        let fixture = try #require(Bundle(for: VideoEditorFixtureBundle.self)
+            .url(forResource: "demonstration", withExtension: "mov"))
+        let media = try await ExerciseMediaStore.shared.importFile(fixture, kind: .video, ownerID: owner)
+        defer { Task { await ExerciseMediaStore.shared.remove(media) } }
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let previous = scene.windows.first { $0.isKeyWindow }
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true; previous?.makeKeyAndVisible() }
+        let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("VideoAnimationPreviews")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for variant in ["trim", "trim-dark", "trim-large-text"] {
+            window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+            let content = VideoAnimationEditor(media: media, exerciseName: "My exercise") { _ in }
+                .environment(\.exerciseOwnerID, owner)
+                .environment(\.colorScheme, variant == "trim-dark" ? .dark : .light)
+                .environment(\.dynamicTypeSize, variant == "trim-large-text" ? .accessibility2 : .large)
+            let controller = UIHostingController(rootView: content)
+            window.rootViewController = controller
+            window.makeKeyAndVisible()
+            try await Task.sleep(for: .milliseconds(700))
+            controller.view.layoutIfNeeded()
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            try #require(image.pngData()).write(to: directory.appendingPathComponent("\(variant).png"))
+            #expect(controller.view.bounds.width == 393)
+        }
+        print("Video animation previews: \(directory.path)")
+    }
+
 }
+
+private final class VideoEditorFixtureBundle {}

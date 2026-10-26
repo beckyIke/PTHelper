@@ -25,6 +25,7 @@ nonisolated struct WatchActiveWorkout: Codable {
     private(set) var notificationDenied = false
     private(set) var errorMessage: String?
     private(set) var imageRevision = 0
+    @ObservationIgnored private var generatedCache: [String: ExerciseAnimation] = [:]
     private var snoozes: [UUID: Date] = [:]
     private var timer: AnyCancellable?
     private var clock = WatchWorkoutClock()
@@ -217,6 +218,8 @@ nonisolated struct WatchActiveWorkout: Codable {
             runtime?.invalidate()
             runtime = nil
             connection?.outstandingUserInfoTransfers.forEach { $0.cancel() }
+            generatedCache.removeAll()
+            imageRevision += 1
             if let urls = try? FileManager.default.contentsOfDirectory(at: imageDirectory, includingPropertiesForKeys: nil) {
                 urls.forEach { try? FileManager.default.removeItem(at: $0) }
             }
@@ -240,7 +243,7 @@ nonisolated struct WatchActiveWorkout: Codable {
         snoozes = snoozes.filter { id, _ in updated.sessions.contains { $0.id == id && !$0.dismissed } }
         persist()
         refreshNotifications()
-        if updated.sessions.flatMap(\.exercises).contains(where: { $0.imageKey != nil }) {
+        if updated.sessions.flatMap(\.exercises).contains(where: { $0.imageKey != nil || $0.generatedAnimationKey != nil }) {
             connection?.transferUserInfo(["syncImages": updated.epoch.uuidString])
         }
     }
@@ -351,7 +354,40 @@ nonisolated struct WatchActiveWorkout: Codable {
               UUID(uuidString: (key as NSString).deletingPathExtension) != nil else { return nil }
         return imageDirectory.appendingPathComponent(key)
     }
+    func generatedAnimation(key: String) -> ExerciseAnimation? {
+        guard GeneratedAnimationPayload.isValidKey(key),
+              schedule?.sessions.flatMap(\.exercises).contains(where: { $0.generatedAnimationKey == key }) == true,
+              let url = imageURL(key: key) else { return nil }
+        if let cached = generatedCache[key] { return cached }
+        guard let info = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = info[.size] as? NSNumber, size.intValue <= GeneratedAnimationPayload.maximumBytes,
+              let data = try? Data(contentsOf: url), let payload = try? GeneratedAnimationPayload.decode(data),
+              let safeData = try? payload.encoded(),
+              let animation = try? JSONDecoder().decode(ExerciseAnimation.self, from: safeData) else { return nil }
+        if generatedCache.count >= 3, let oldest = generatedCache.keys.first {
+            generatedCache.removeValue(forKey: oldest)
+        }
+        generatedCache[key] = animation
+        return animation
+    }
+
     private func receiveFile(url: URL, metadata: [String: Any]) {
+        if let key = metadata["animationKey"] as? String {
+            guard GeneratedAnimationPayload.acceptsTransfer(key: key,
+                account: metadata["accountID"] as? String, epoch: metadata["epoch"] as? String, schedule: schedule),
+                  let destination = imageURL(key: key) else { return }
+            do {
+                let info = try FileManager.default.attributesOfItem(atPath: url.path)
+                guard let size = info[.size] as? NSNumber, size.intValue <= GeneratedAnimationPayload.maximumBytes else { return }
+                let data = try Data(contentsOf: url)
+                _ = try GeneratedAnimationPayload.decode(data)
+                try FileManager.default.createDirectory(at: imageDirectory, withIntermediateDirectories: true)
+                try data.write(to: destination, options: [.atomic, .completeFileProtection])
+                generatedCache[key] = nil
+                imageRevision += 1
+            } catch { errorMessage = "An exercise animation couldn’t sync. Try syncing again." }
+            return
+        }
         guard metadata["accountID"] as? String == schedule?.accountID?.uuidString,
               metadata["epoch"] as? String == schedule?.epoch.uuidString,
               let key = metadata["imageKey"] as? String,

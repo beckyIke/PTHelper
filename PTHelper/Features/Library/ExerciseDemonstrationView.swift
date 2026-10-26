@@ -11,6 +11,8 @@ struct ExerciseDemonstrationView: View {
         Group {
             if !exercise.isAccessible(to: ownerID) {
                 ContentUnavailableView("Private exercise", systemImage: "lock")
+            } else if let reference = exercise.generatedAnimation {
+                GeneratedExerciseFigureView(reference: reference, fallback: exercise.demonstration, isPlaying: isPlaying ?? true)
             } else if let media = exercise.demonstration {
                 ExerciseMediaView(media: media, isPlaying: isPlaying)
             } else if let animation = exercise.bundledAnimation {

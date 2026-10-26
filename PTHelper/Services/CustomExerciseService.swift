@@ -12,6 +12,7 @@ struct CustomExerciseDraft {
     var seconds = 30
     var notes = ""
     var media: ExerciseMedia?
+    var generatedAnimation: GeneratedExerciseAnimation?
 
     init() {}
 
@@ -26,6 +27,7 @@ struct CustomExerciseDraft {
         seconds = max(5, exercise.defaultDurationSeconds)
         notes = exercise.notes
         media = exercise.demonstration
+        generatedAnimation = exercise.generatedAnimation
     }
 
     var isValid: Bool {
@@ -44,6 +46,7 @@ struct CustomExerciseDraft {
         exercise.notes = notes
         exercise.demonstrationFileName = media?.fileName
         exercise.demonstrationKind = media?.kind.rawValue
+        exercise.generatedAnimationFileName = generatedAnimation?.fileName
     }
 }
 
@@ -69,7 +72,16 @@ enum CustomExerciseService {
             let url = try ExerciseMediaStore.shared.url(for: media, viewerID: ownerID)
             guard FileManager.default.fileExists(atPath: url.path) else { throw ExerciseMediaStore.MediaError.unavailable }
         }
-        let original = existing.map(CustomExerciseDraft.init)
+        if let animation = draft.generatedAnimation {
+            guard draft.media?.kind == .video else { throw SaveError.invalid }
+            let url = try GeneratedAnimationStore.shared.url(for: animation, viewerID: ownerID)
+            let info = try FileManager.default.attributesOfItem(atPath: url.path)
+            guard let size = info[.size] as? NSNumber, size.intValue <= GeneratedAnimationPayload.maximumBytes else {
+                throw GeneratedAnimationPayload.ValidationError.invalid
+            }
+            _ = try GeneratedAnimationPayload.decode(Data(contentsOf: url))
+        }
+        let original = existing.map { CustomExerciseDraft($0) }
         let exercise = existing ?? Exercise(name: draft.name, category: draft.category.rawValue,
                                             bodyPart: draft.bodyPart.rawValue, isCustom: true)
         if existing == nil {

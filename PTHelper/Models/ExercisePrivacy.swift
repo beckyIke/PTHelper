@@ -51,6 +51,11 @@ extension Exercise {
 }
 
 extension Exercise {
+    var generatedAnimation: GeneratedExerciseAnimation? {
+        guard isCustom, let ownerID, let generatedAnimationFileName else { return nil }
+        return GeneratedExerciseAnimation(ownerID: ownerID, fileName: generatedAnimationFileName)
+    }
+
     var demonstration: ExerciseMedia? {
         guard let ownerID, let demonstrationFileName, let demonstrationKind,
               let kind = ExerciseMedia.Kind(rawValue: demonstrationKind) else { return nil }

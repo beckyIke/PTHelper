@@ -143,31 +143,46 @@ private struct WatchDemonstrationView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let exercise: WatchExercise
     let isPlaying: Bool
-    @State private var startDate = Date()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var clock = ExerciseAnimationClock()
+
+    private var shouldPlay: Bool { isPlaying && !reduceMotion && scenePhase == .active }
 
     var body: some View {
         Group {
-            if let key = exercise.imageKey, let url = store.imageURL(key: key),
+            if let key = exercise.generatedAnimationKey, let animation = store.generatedAnimation(key: key) {
+                figure(animation)
+            } else if let key = exercise.imageKey, let url = store.imageURL(key: key),
                let image = UIImage(contentsOfFile: url.path) {
                 Image(uiImage: image).resizable().scaledToFit()
                     .accessibilityLabel("Example of \(exercise.plan.name)")
             } else if let name = exercise.animationName, let animation = ExerciseAnimation.named(name) {
-                TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !isPlaying || reduceMotion)) { context in
-                    Canvas { canvas, size in
-                        let position = !isPlaying || reduceMotion ? Double(animation.stillFrame)
-                            : animation.framePosition(at: context.date.timeIntervalSince(startDate))
-                        ExerciseFigureRenderer(animation: animation).draw(atFrame: position, in: &canvas, size: size)
-                    }
-                }.accessibilityLabel("Example of \(exercise.plan.name)")
+                figure(animation)
             } else {
                 VStack(spacing: 4) {
                     Image(systemName: "figure.mind.and.body").font(.title2).foregroundStyle(Color.ptAccent)
-                    Text(exercise.imageKey == nil ? "Follow the instructions" : "Example image syncing")
+                    Text(exercise.generatedAnimationKey != nil ? "Animation syncing" : exercise.imageKey == nil ? "Follow the instructions" : "Example image syncing")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }
         }
-        .id("\(exercise.id)-\(store.imageRevision)")
+        .id("\(exercise.sourceID)-\(store.imageRevision)")
         .clipShape(RoundedRectangle(cornerRadius: 10))
+        .onAppear { clock.restart(playing: shouldPlay) }
+        .onChange(of: shouldPlay) { _, playing in clock.setPlaying(playing) }
+        .onChange(of: exercise.sourceID) { _, _ in clock.restart(playing: shouldPlay) }
+        .onChange(of: exercise.generatedAnimationKey) { _, _ in clock.restart(playing: shouldPlay) }
+        .onChange(of: store.imageRevision) { _, _ in clock.restart(playing: shouldPlay) }
     }
+    private func figure(_ animation: ExerciseAnimation) -> some View {
+        let renderer = ExerciseFigureRenderer(animation: animation)
+        return TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !shouldPlay)) { context in
+            Canvas { canvas, size in
+                let position = reduceMotion ? Double(animation.stillFrame)
+                    : animation.framePosition(at: clock.time(at: context.date))
+                renderer.draw(atFrame: position, in: &canvas, size: size)
+            }
+        }.accessibilityLabel("Example of \(exercise.plan.name)")
+    }
+
 }

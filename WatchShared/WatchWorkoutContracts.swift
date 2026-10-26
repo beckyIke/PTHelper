@@ -32,6 +32,7 @@ nonisolated struct WatchExercise: Codable, Equatable, Identifiable {
     let animationName: String?
     /// Opaque filename for a downsampled photo or still frame from a custom video.
     let imageKey: String?
+    var generatedAnimationKey: String? = nil
     var id: Int { plan.id }
 }
 

@@ -10,7 +10,8 @@ import SwiftData
                                       seconds: item.durationSeconds, perSide: item.perSide),
                 instructions: [exercise.exerciseDescription, item.notes].filter { !$0.isEmpty }.joined(separator: "\n"),
                 animationName: exercise.bundledAnimation == nil ? nil : exercise.name,
-                imageKey: exercise.demonstration?.fileName)
+                imageKey: exercise.demonstration?.fileName,
+                generatedAnimationKey: exercise.generatedAnimation?.fileName)
         }
     }
 
