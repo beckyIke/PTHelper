@@ -6,6 +6,13 @@ import SwiftData
     var isCompleted: Bool
     var completedAt: Date?
     var workoutCheckpoint: Data? = nil
+    // Optional defaults preserve existing stores; IDs are assigned once before scheduling an alert.
+    var reminderID: UUID? = nil
+    var reminderSnoozedUntil: Date? = nil
+    var reminderSnoozedForDate: Date? = nil
+    var reminderDismissedForDate: Date? = nil
+    var watchWorkoutRunID: UUID? = nil
+    var watchWorkoutSequence: Int? = nil
     var ownerID: UUID? = nil
     var clinicalSessionID: UUID? = nil
     var clinicalOccurrenceID: UUID? = nil

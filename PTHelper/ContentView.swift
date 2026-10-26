@@ -20,6 +20,7 @@ struct ContentView: View {
 
 struct MainTabView: View {
     @Environment(AuthViewModel.self) private var authVM
+    @Query private var sessions: [ScheduledSession]
     @State private var showingSignIn = false
     @State private var activeWorkout: ScheduledSession?
 
@@ -44,6 +45,7 @@ struct MainTabView: View {
             }
         }
         .tint(.ptAccent)
+        .background { WorkoutReminderObserver() }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory {
             NextSessionAccessory { activeWorkout = $0 }
@@ -64,6 +66,24 @@ struct MainTabView: View {
         }
         .onChange(of: authVM.sessionExpired) { _, expired in
             if !expired { showingSignIn = false }
+        }
+        .onChange(of: WorkoutReminders.shared.requestedWorkoutID, initial: true) { _, _ in openRequestedWorkout() }
+        .onChange(of: sessions.map(\.reminderID)) { _, _ in openRequestedWorkout() }
+        .onChange(of: activeWorkout?.persistentModelID) { _, _ in openRequestedWorkout() }
+    }
+
+    private func openRequestedWorkout() {
+        guard let id = WorkoutReminders.shared.requestedWorkoutID else { return }
+        // Wait for a cold-launch query to load; never replace a different workout mid-session.
+        if let activeWorkout {
+            if activeWorkout.reminderID == id { WorkoutReminders.shared.consumeWorkoutRequest() }
+            return
+        }
+        guard let session = sessions.first(where: { $0.reminderID == id }) else { return }
+        WorkoutReminders.shared.consumeWorkoutRequest()
+        if session.isAccessible(to: authVM.exerciseOwnerID), !session.isCompleted,
+           session.clinicalCancelled != true, session.routine != nil {
+            activeWorkout = session
         }
     }
 }

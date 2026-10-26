@@ -26,7 +26,9 @@ import SwiftData
     }
     private func finishedPlayer() -> RoutinePlayer {
         var player = RoutinePlayer(exercises: [WorkoutExercise(id: 0,name: "Quad Sets",sets: 1,reps: 1,seconds: 0,perSide: false)])
-        player.start(settings: WorkoutSettings()); player.tick(3,settings: WorkoutSettings()); player.finishSet(settings: WorkoutSettings())
+        player.resume()
+        for _ in 0..<3 { player.tick(settings: WorkoutSettings()) }
+        player.finishRepSet(settings: WorkoutSettings())
         return player
     }
     func testLocalAndGuestWorkoutsNeverEnqueueClinicalUploads() throws {

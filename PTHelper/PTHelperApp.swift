@@ -7,6 +7,8 @@ struct PTHelperApp: App {
 
     init() {
         applyAppearance()
+        WorkoutReminders.shared.configure(context: sharedModelContainer.mainContext)
+        WatchCompanion.shared.configure(context: sharedModelContainer.mainContext)
     }
 
     var sharedModelContainer: ModelContainer = {

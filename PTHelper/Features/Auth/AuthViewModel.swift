@@ -88,6 +88,7 @@ final class AuthViewModel {
     }
 
     func signOut() async {
+        WorkoutReminders.shared.deactivate()
         expiredOwnerID = nil
         // Cleared when the resulting `.signedOut` event arrives — it's delivered asynchronously.
         isSigningOut = session != nil

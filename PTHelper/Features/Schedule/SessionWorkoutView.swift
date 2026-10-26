@@ -490,6 +490,8 @@ struct SessionWorkoutView: View {
 
     private func load() {
         guard !loaded else { return }
+        guard session.isAccessible(to: ownerID), !session.isCompleted, session.clinicalCancelled != true else { return }
+        WorkoutReminders.shared.workoutStarted(session)
         let plans = exercises.enumerated().map { index, re in
             WorkoutExercise(id: index, name: re.exercise?.name ?? "Exercise", sets: re.sets,
                             reps: re.reps, seconds: re.durationSeconds, perSide: re.perSide)
@@ -501,6 +503,7 @@ struct SessionWorkoutView: View {
             player = RoutinePlayer(exercises: plans)
         }
         loaded = true
+        checkpoint()
         // Recover a completed run that was checkpointed before results were recorded.
         if player.finished && player.allCompleted { save(closeAfterSaving: false) }
     }

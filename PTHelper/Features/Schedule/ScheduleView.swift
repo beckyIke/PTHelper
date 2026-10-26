@@ -28,6 +28,8 @@ struct ScheduleView: View {
                         .ptEntrance()
                 }
 
+                WorkoutReminderSettings()
+
                 if sessions.isEmpty {
                     Section {
                         ContentUnavailableView(
