@@ -5,6 +5,7 @@ import SwiftUI
 struct ExerciseFigureRenderer {
     let animation: ExerciseAnimation
     var isIcon = false
+    var cuePosition: Double? = nil
     var near: Color = .ptAccent
     var far: Color = .ptBrandSky
     var propColor: Color = .primary.opacity(0.14)
@@ -416,7 +417,7 @@ struct ExerciseFigureRenderer {
 
         drawForegroundProps(&canvas)
 
-        if !isIcon, let cue = animation.cue(atFrame: position) {
+        if !isIcon, let cue = animation.cue(atFrame: self.cuePosition ?? position) {
             let captionScale = scale / Self.figureScale
             // Crop the figure above this band, including legs outside an upper-body close-up.
             canvas.fill(Path(CGRect(x: 0, y: size.height - 0.14 * captionScale,

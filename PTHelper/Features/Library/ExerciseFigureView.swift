@@ -20,7 +20,11 @@ struct ExerciseFigureView: View {
                 ? Double(animation.stillFrame)
                 : animation.framePosition(at: clock.time(at: context.date))
             Canvas { canvas, size in
-                renderer.draw(atFrame: position, in: &canvas, size: size)
+                var r = renderer
+                r.cuePosition = reduceMotion
+                    ? Double(animation.stillFrame)
+                    : animation.framePosition(at: clock.time(at: context.date) * 0.4)
+                r.draw(atFrame: position, in: &canvas, size: size)
             }
         }
         .aspectRatio(renderer.frame.width / max(renderer.frame.height, 0.01), contentMode: .fit)

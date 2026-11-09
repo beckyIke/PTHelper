@@ -48,9 +48,18 @@ import SwiftData
                 guard let runID = command.runID, let player = command.player,
                       player.exercises == command.plans, player.results.count == items.count else { throw SyncError.changed }
                 if session.watchWorkoutRunID == nil {
-                    guard command.action == .start, session.workoutCheckpoint == nil,
+                    let isHandoff = session.workoutCheckpoint != nil
+                    guard command.action == .start,
+                          isHandoff || session.workoutCheckpoint == nil,
                           session.reminderDismissedForDate != session.scheduledDate else { throw SyncError.inProgress }
                     session.watchWorkoutRunID = runID
+                    if isHandoff { session.workoutCheckpoint = nil }
+                } else if session.watchWorkoutRunID != runID {
+                    // Different run ID: allow restart but only via a .start command.
+                    guard command.action == .start else { throw SyncError.inProgress }
+                    session.watchWorkoutRunID = runID
+                    session.watchWorkoutSequence = nil
+                    session.workoutCheckpoint = nil
                 }
                 guard session.watchWorkoutRunID == runID else { throw SyncError.inProgress }
                 guard command.sequence > (session.watchWorkoutSequence ?? -1) else { return }

@@ -33,7 +33,9 @@ struct WatchHomeView: View {
                                         Text(workout.name).font(.headline)
                                         Text(workout.scheduledDate, format: .dateTime.weekday(.abbreviated).hour().minute())
                                             .font(.caption).foregroundStyle(.secondary)
-                                        if workout.dismissed || workout.phoneInProgress {
+                                        if workout.phoneCheckpoint != nil {
+                                            Text("Paused on iPhone · resume here").font(.caption2).foregroundStyle(Color.ptAccent)
+                                        } else if workout.dismissed || workout.phoneInProgress {
                                             Text("In progress · check iPhone").font(.caption2).foregroundStyle(.orange)
                                         } else {
                                             Text("\(workout.exercises.count) exercises").font(.caption2).foregroundStyle(Color.ptAccent)
@@ -89,9 +91,18 @@ private struct WatchWorkoutDetail: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Button("Start Workout", systemImage: "play.fill") { store.start(workout) }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(workout.dismissed || workout.phoneInProgress || workout.watchRunID != nil)
+                let isHandoff = workout.phoneCheckpoint != nil
+                let disableReason: String? = workout.dismissed ? "Reminder dismissed"
+                    : (workout.phoneInProgress && !isHandoff) ? "In progress on iPhone"
+                    : nil
+                Button(isHandoff ? "Resume on Watch" : "Start Workout", systemImage: "play.fill") {
+                    store.start(workout)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(disableReason != nil)
+                if let reason = disableReason {
+                    Text(reason).font(.caption).foregroundStyle(.orange)
+                }
                 if !workout.dismissed && !workout.phoneInProgress && store.schedule?.remindersEnabled == true {
                     Button("Snooze 9 Minutes", systemImage: "zzz") { store.snooze(workout) }
                 }

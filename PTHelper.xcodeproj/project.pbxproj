@@ -13,21 +13,11 @@
 		2B49A969303BCC9B001E1548 /* Realtime in Frameworks */ = {isa = PBXBuildFile; productRef = 2B49A968303BCC9B001E1548 /* Realtime */; };
 		2B49A96B303BCC9B001E1548 /* Storage in Frameworks */ = {isa = PBXBuildFile; productRef = 2B49A96A303BCC9B001E1548 /* Storage */; };
 		2B49A96D303BCC9B001E1548 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 2B49A96C303BCC9B001E1548 /* Supabase */; };
-		A1C0DE000000000000000001 /* PTHelperWatch.app in Embed Watch Content */ = {
-			isa = PBXBuildFile; fileRef = A1C0DE000000000000000003; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); };
-		};
-		A1C0DE000000000000000014 /* RoutinePlayer.swift in Sources */ = {
-			isa = PBXBuildFile; fileRef = A1C0DE00000000000000001E;
-		};
-		A1C0DE000000000000000015 /* ExerciseAnimation.swift in Sources */ = {
-			isa = PBXBuildFile; fileRef = A1C0DE00000000000000001F;
-		};
-		A1C0DE000000000000000016 /* ExerciseFigureRenderer.swift in Sources */ = {
-			isa = PBXBuildFile; fileRef = A1C0DE000000000000000020;
-		};
-		A1C0DE000000000000000017 /* ExerciseAnimations in Resources */ = {
-			isa = PBXBuildFile; fileRef = A1C0DE000000000000000021;
-		};
+		A1C0DE000000000000000001 /* PTHelperWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A1C0DE000000000000000003 /* PTHelperWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1C0DE000000000000000014 /* PTHelper/Features/Schedule/RoutinePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE00000000000000001E /* PTHelper/Features/Schedule/RoutinePlayer.swift */; };
+		A1C0DE000000000000000015 /* PTHelper/Models/ExerciseAnimation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE00000000000000001F /* PTHelper/Models/ExerciseAnimation.swift */; };
+		A1C0DE000000000000000016 /* PTHelper/Features/Library/ExerciseFigureRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE000000000000000020 /* PTHelper/Features/Library/ExerciseFigureRenderer.swift */; };
+		A1C0DE000000000000000017 /* PTHelper/Resources/ExerciseAnimations in Resources */ = {isa = PBXBuildFile; fileRef = A1C0DE000000000000000021 /* PTHelper/Resources/ExerciseAnimations */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -38,35 +28,37 @@
 			remoteGlobalIDString = 2B629BC42F7899C1003FE99D;
 			remoteInfo = PTHelper;
 		};
-		A1C0DE000000000000000002 /* Watch proxy */ = {
-			isa = PBXContainerItemProxy; containerPortal = 2B629BBD2F7899C1003FE99D; proxyType = 1; remoteGlobalIDString = A1C0DE000000000000000008; remoteInfo = PTHelperWatch;
+		A1C0DE000000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2B629BBD2F7899C1003FE99D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1C0DE000000000000000008;
+			remoteInfo = PTHelperWatch;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
 		A1C0DE000000000000000007 /* Embed Watch Content */ = {
-			isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = "$(CONTENTS_FOLDER_PATH)/Watch"; dstSubfolderSpec = 16; files = (A1C0DE000000000000000001, ); name = "Embed Watch Content"; runOnlyForDeploymentPostprocessing = 0;
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				A1C0DE000000000000000001 /* PTHelperWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		2B629BC52F7899C1003FE99D /* PTHelper.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PTHelper.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2BA0C0022F80000000000001 /* PTHelperTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PTHelperTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		A1C0DE000000000000000003 /* PTHelperWatch.app */ = {
-			isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PTHelperWatch.app; sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		A1C0DE00000000000000001E /* RoutinePlayer.swift */ = {
-			isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTHelper/Features/Schedule/RoutinePlayer.swift; sourceTree = SOURCE_ROOT;
-		};
-		A1C0DE00000000000000001F /* ExerciseAnimation.swift */ = {
-			isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTHelper/Models/ExerciseAnimation.swift; sourceTree = SOURCE_ROOT;
-		};
-		A1C0DE000000000000000020 /* ExerciseFigureRenderer.swift */ = {
-			isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTHelper/Features/Library/ExerciseFigureRenderer.swift; sourceTree = SOURCE_ROOT;
-		};
-		A1C0DE000000000000000021 /* ExerciseAnimations */ = {
-			isa = PBXFileReference; lastKnownFileType = folder; path = PTHelper/Resources/ExerciseAnimations; sourceTree = SOURCE_ROOT;
-		};
+		A1C0DE000000000000000003 /* PTHelperWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PTHelperWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1C0DE00000000000000001E /* PTHelper/Features/Schedule/RoutinePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTHelper/Features/Schedule/RoutinePlayer.swift; sourceTree = SOURCE_ROOT; };
+		A1C0DE00000000000000001F /* PTHelper/Models/ExerciseAnimation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTHelper/Models/ExerciseAnimation.swift; sourceTree = SOURCE_ROOT; };
+		A1C0DE000000000000000020 /* PTHelper/Features/Library/ExerciseFigureRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTHelper/Features/Library/ExerciseFigureRenderer.swift; sourceTree = SOURCE_ROOT; };
+		A1C0DE000000000000000021 /* PTHelper/Resources/ExerciseAnimations */ = {isa = PBXFileReference; lastKnownFileType = folder; path = PTHelper/Resources/ExerciseAnimations; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -77,8 +69,12 @@
 			);
 			target = 2B629BC42F7899C1003FE99D /* PTHelper */;
 		};
-		A1C0DE000000000000000004 /* Watch Info exception */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Info.plist, ); target = A1C0DE000000000000000008;
+		A1C0DE000000000000000004 /* Exceptions for "PTHelperWatch" folder in "PTHelperWatch" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A1C0DE000000000000000008 /* PTHelperWatch */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -97,10 +93,17 @@
 			sourceTree = "<group>";
 		};
 		A1C0DE000000000000000005 /* PTHelperWatch */ = {
-			isa = PBXFileSystemSynchronizedRootGroup; exceptions = (A1C0DE000000000000000004, ); path = PTHelperWatch; sourceTree = "<group>";
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A1C0DE000000000000000004 /* Exceptions for "PTHelperWatch" folder in "PTHelperWatch" target */,
+			);
+			path = PTHelperWatch;
+			sourceTree = "<group>";
 		};
 		A1C0DE000000000000000006 /* WatchShared */ = {
-			isa = PBXFileSystemSynchronizedRootGroup; path = WatchShared; sourceTree = "<group>";
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WatchShared;
+			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
@@ -128,7 +131,8 @@
 		A1C0DE00000000000000000A /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
-			files = ();
+			files = (
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -157,7 +161,15 @@
 			sourceTree = "<group>";
 		};
 		A1C0DE00000000000000000D /* Shared phone sources */ = {
-			isa = PBXGroup; children = (A1C0DE00000000000000001E, A1C0DE00000000000000001F, A1C0DE000000000000000020, A1C0DE000000000000000021, ); name = "Shared phone sources"; sourceTree = "<group>";
+			isa = PBXGroup;
+			children = (
+				A1C0DE00000000000000001E /* PTHelper/Features/Schedule/RoutinePlayer.swift */,
+				A1C0DE00000000000000001F /* PTHelper/Models/ExerciseAnimation.swift */,
+				A1C0DE000000000000000020 /* PTHelper/Features/Library/ExerciseFigureRenderer.swift */,
+				A1C0DE000000000000000021 /* PTHelper/Resources/ExerciseAnimations */,
+			);
+			name = "Shared phone sources";
+			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
@@ -173,7 +185,9 @@
 			);
 			buildRules = (
 			);
-			dependencies = (A1C0DE00000000000000000C, );
+			dependencies = (
+				A1C0DE00000000000000000C /* PBXTargetDependency */,
+			);
 			fileSystemSynchronizedGroups = (
 				2B629BC72F7899C1003FE99D /* PTHelper */,
 				A1C0DE000000000000000006 /* WatchShared */,
@@ -216,14 +230,23 @@
 		};
 		A1C0DE000000000000000008 /* PTHelperWatch */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A1C0DE00000000000000000E;
-			buildPhases = (A1C0DE000000000000000009, A1C0DE00000000000000000A, A1C0DE00000000000000000B, );
-			buildRules = ();
-			dependencies = ();
-			fileSystemSynchronizedGroups = (A1C0DE000000000000000005, A1C0DE000000000000000006, );
+			buildConfigurationList = A1C0DE00000000000000000E /* Build configuration list for PBXNativeTarget "PTHelperWatch" */;
+			buildPhases = (
+				A1C0DE000000000000000009 /* Sources */,
+				A1C0DE00000000000000000A /* Frameworks */,
+				A1C0DE00000000000000000B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A1C0DE000000000000000005 /* PTHelperWatch */,
+				A1C0DE000000000000000006 /* WatchShared */,
+			);
 			name = PTHelperWatch;
 			productName = PTHelperWatch;
-			productReference = A1C0DE000000000000000003;
+			productReference = A1C0DE000000000000000003 /* PTHelperWatch.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -287,7 +310,9 @@
 		A1C0DE00000000000000000B /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A1C0DE000000000000000017, );
+			files = (
+				A1C0DE000000000000000017 /* PTHelper/Resources/ExerciseAnimations in Resources */,
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -310,7 +335,11 @@
 		A1C0DE000000000000000009 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A1C0DE000000000000000014, A1C0DE000000000000000015, A1C0DE000000000000000016, );
+			files = (
+				A1C0DE000000000000000014 /* PTHelper/Features/Schedule/RoutinePlayer.swift in Sources */,
+				A1C0DE000000000000000015 /* PTHelper/Models/ExerciseAnimation.swift in Sources */,
+				A1C0DE000000000000000016 /* PTHelper/Features/Library/ExerciseFigureRenderer.swift in Sources */,
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
@@ -321,8 +350,10 @@
 			target = 2B629BC42F7899C1003FE99D /* PTHelper */;
 			targetProxy = 2BA0C0012F80000000000001 /* PBXContainerItemProxy */;
 		};
-		A1C0DE00000000000000000C /* Watch dependency */ = {
-			isa = PBXTargetDependency; target = A1C0DE000000000000000008; targetProxy = A1C0DE000000000000000002;
+		A1C0DE00000000000000000C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1C0DE000000000000000008 /* PTHelperWatch */;
+			targetProxy = A1C0DE000000000000000002 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -335,7 +366,7 @@
 				CODE_SIGN_ENTITLEMENTS = PTHelper/PTHelper.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 7GSTPVYLA2;
+				DEVELOPMENT_TEAM = QSFANY5Q42;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PTHelper/Info.plist;
@@ -367,9 +398,10 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = PTHelper/PTHelper.entitlements;
-				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = QSFANY5Q42;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PTHelper/Info.plist;
@@ -560,11 +592,14 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 7GSTPVYLA2;
+				DEVELOPMENT_TEAM = QSFANY5Q42;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PTHelperWatch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = PTHelper;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", );
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.spotlily.PTHelper.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -587,11 +622,14 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 7GSTPVYLA2;
+				DEVELOPMENT_TEAM = QSFANY5Q42;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PTHelperWatch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = PTHelper;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", );
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.spotlily.PTHelper.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -637,8 +675,14 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A1C0DE00000000000000000E /* Watch configuration */ = {
-			isa = XCConfigurationList; buildConfigurations = (A1C0DE00000000000000000F, A1C0DE000000000000000010, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;
+		A1C0DE00000000000000000E /* Build configuration list for PBXNativeTarget "PTHelperWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1C0DE00000000000000000F /* Debug */,
+				A1C0DE000000000000000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
 

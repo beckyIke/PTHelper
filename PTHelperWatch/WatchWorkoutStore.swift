@@ -90,13 +90,20 @@ nonisolated struct WatchActiveWorkout: Codable {
 
     func start(_ workout: WatchScheduledWorkout) {
         if active != nil { errorMessage = "Finish or save your current workout first."; return }
+        let isHandoff = workout.phoneInProgress && workout.phoneCheckpoint != nil
         guard let schedule, let accountID = schedule.accountID,
               schedule.sessions.contains(where: { $0.id == workout.id && $0 == workout }),
-              !workout.phoneInProgress, !workout.dismissed, workout.watchRunID == nil else {
+              !workout.dismissed,
+              !workout.phoneInProgress || isHandoff else {
             errorMessage = "This workout is already in progress or has changed. Check your iPhone."; return
         }
-        var player = RoutinePlayer(exercises: workout.plans)
-        player.resume()
+        var player: RoutinePlayer
+        if let checkpoint = workout.phoneCheckpoint, checkpoint.exercises == workout.plans, !checkpoint.finished {
+            player = checkpoint.restored()
+        } else {
+            player = RoutinePlayer(exercises: workout.plans)
+            player.resume()
+        }
         active = WatchActiveWorkout(workout: workout, accountID: accountID, epoch: schedule.epoch,
                                     runID: UUID(), player: player)
         errorMessage = nil

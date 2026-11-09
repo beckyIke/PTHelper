@@ -34,6 +34,8 @@ struct WatchWorkoutView: View {
                                 }
                                 Text(phaseLabel).font(.caption2.bold())
                                     .foregroundStyle(player.phase == .rest ? Color.green : Color.ptAccent)
+                                    .multilineTextAlignment(.center)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Text(timerText)
                                     .font(.system(size: 36, weight: .semibold, design: .rounded)).monospacedDigit()
                                     .minimumScaleFactor(0.6).lineLimit(1)

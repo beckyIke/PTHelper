@@ -54,7 +54,12 @@ nonisolated enum PoseAnimationBuilder {
                 // Centered smoothing reduces jitter without changing the clip's timing or endpoints.
                 let smooth: [Double]
                 if i > 0 && i < values.count - 1 {
-                    smooth = (0..<2).map { (values[i - 1]![$0] + 2 * current[$0] + values[i + 1]![$0]) / 4 }
+                    let prev = values[i - 1]!
+                    let next = values[i + 1]!
+                    smooth = [
+                        (prev[0] + 2.0 * current[0] + next[0]) / 4.0,
+                        (prev[1] + 2.0 * current[1] + next[1]) / 4.0
+                    ]
                 } else { smooth = current }
                 frames[i][joint] = smooth
             }

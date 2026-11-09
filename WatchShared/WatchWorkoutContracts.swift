@@ -20,6 +20,8 @@ nonisolated struct WatchScheduledWorkout: Codable, Equatable, Identifiable {
     var dismissed: Bool
     var phoneInProgress: Bool
     var watchRunID: UUID?
+    /// Paused player state from the phone, present only when a handoff to the watch is available.
+    var phoneCheckpoint: RoutinePlayer? = nil
 
     var plans: [WorkoutExercise] { exercises.map(\.plan) }
     var reminderDate: Date { snoozedUntil ?? scheduledDate }

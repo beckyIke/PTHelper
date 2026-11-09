@@ -58,11 +58,20 @@ import WatchConnectivity
                 guard let id = session.reminderID, let routine = session.routine else { return nil }
                 let exercises = WatchWorkoutSync.exercises(routine)
                 guard !exercises.isEmpty, exercises.count == routine.exercises.count else { return nil }
+                let isPhoneInProgress = session.workoutCheckpoint != nil && session.watchWorkoutRunID == nil
+                let phoneCheckpoint: RoutinePlayer? = isPhoneInProgress
+                    ? session.workoutCheckpoint.flatMap { data -> RoutinePlayer? in
+                        guard let cp = try? JSONDecoder().decode(RoutinePlayer.self, from: data),
+                              cp.exercises == exercises.map(\.plan), !cp.finished else { return nil }
+                        return cp
+                    }
+                    : nil
                 return WatchScheduledWorkout(id: id, scheduledDate: session.scheduledDate, name: routine.name,
                     exercises: exercises, snoozedUntil: session.reminderSnoozedUntil,
                     dismissed: session.reminderDismissedForDate == session.scheduledDate,
-                    phoneInProgress: session.workoutCheckpoint != nil && session.watchWorkoutRunID == nil,
-                    watchRunID: session.watchWorkoutRunID)
+                    phoneInProgress: isPhoneInProgress,
+                    watchRunID: session.watchWorkoutRunID,
+                    phoneCheckpoint: phoneCheckpoint)
             }
         var schedule = WatchSchedule(generatedAt: now, accountID: accountID, epoch: epoch,
                                      remindersEnabled: remindersEnabled, sessions: workouts)
