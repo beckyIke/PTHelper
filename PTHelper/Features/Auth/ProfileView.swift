@@ -3,11 +3,16 @@ internal import Auth
 
 struct ProfileView: View {
     @Environment(AuthViewModel.self) private var authVM
+    @Environment(\.modelContext) private var modelContext
 
     @State private var fullName = ""
     @State private var username = ""
     @State private var isSaving = false
     @State private var savedConfirmation = false
+    @State private var showingDeleteConfirmation = false
+    @State private var deleteConfirmationText = ""
+    @State private var isDeletingAccount = false
+    @State private var deleteError: String?
 
     var body: some View {
         if authVM.isGuest {
@@ -161,6 +166,47 @@ struct ProfileView: View {
                 }
             }
             .ptGlassRow()
+
+            // Delete account
+            Section {
+                Button(role: .destructive) {
+                    deleteConfirmationText = ""
+                    showingDeleteConfirmation = true
+                } label: {
+                    HStack {
+                        Spacer()
+                        if isDeletingAccount {
+                            ProgressView()
+                        } else {
+                            Label("Delete Account", systemImage: "trash")
+                        }
+                        Spacer()
+                    }
+                }
+                .disabled(isDeletingAccount)
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let deleteError {
+                        Text(deleteError)
+                            .foregroundColor(.red)
+                    }
+                    Text("Permanently deletes your account, routines, workout history and private exercises.")
+                }
+                .font(.caption)
+            }
+            .ptGlassRow()
+        }
+        .alert("Delete your account?", isPresented: $showingDeleteConfirmation) {
+            TextField("Type DELETE", text: $deleteConfirmationText)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.characters)
+            Button("Delete Account", role: .destructive) {
+                Task { await deleteAccount() }
+            }
+            .disabled(deleteConfirmationText.trimmingCharacters(in: .whitespaces) != "DELETE")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This can't be undone. Your account, routines, workout history and private exercises will be deleted from this device and from PTHelper's servers. Type DELETE to confirm.")
         }
         .listRowSpacing(8)
         .animation(PTMotion.snappy, value: savedConfirmation)
@@ -176,6 +222,15 @@ struct ProfileView: View {
     private func populateFields() {
         fullName = authVM.profile?.fullName ?? ""
         username = authVM.profile?.username ?? ""
+    }
+
+    private func deleteAccount() async {
+        guard deleteConfirmationText.trimmingCharacters(in: .whitespaces) == "DELETE" else { return }
+        isDeletingAccount = true
+        deleteError = nil
+        let deleted = await authVM.deleteAccount(context: modelContext)
+        isDeletingAccount = false
+        if !deleted { deleteError = authVM.errorMessage }
     }
 
     private func save() async {

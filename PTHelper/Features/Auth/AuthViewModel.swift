@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import Supabase
 
 @Observable
@@ -95,6 +96,39 @@ final class AuthViewModel {
         clearGuestMode()
         sessionExpired = false
         await run { try await supabase.auth.signOut() }
+    }
+
+    /// Permanently deletes the signed-in account on the server, then everything this device
+    /// stores for it. The server goes first so a failed request leaves the account intact.
+    /// Returns true when the account was deleted.
+    @discardableResult
+    func deleteAccount(context: ModelContext) async -> Bool {
+        guard let userID = currentUser?.id else { return false }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        do {
+            try await supabase.rpc("delete_my_account").execute()
+        } catch {
+            errorMessage = "Your account couldn't be deleted. Check your connection and try again."
+            return false
+        }
+
+        WorkoutReminders.shared.deactivate()
+        do {
+            try AccountDataEraser.eraseLocalData(ownerID: userID, context: context)
+        } catch {
+            errorMessage = "Your account was deleted, but some data on this device couldn't be removed. Deleting the app removes it."
+        }
+
+        // The account no longer exists, so only the local session needs clearing.
+        expiredOwnerID = nil
+        isSigningOut = true
+        clearGuestMode()
+        sessionExpired = false
+        try? await supabase.auth.signOut(scope: .local)
+        return true
     }
 
     func resetPassword(email: String) async {
