@@ -6,7 +6,7 @@ struct ExercisePickerView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Exercise.name) private var storedExercises: [Exercise]
-    private var exercises: [Exercise] { storedExercises.filter { $0.isAccessible(to: exerciseOwnerID) } }
+    private var exercises: [Exercise] { storedExercises.filter { $0.isListed(for: exerciseOwnerID) } }
 
     let routine: Routine
 
@@ -107,5 +107,7 @@ struct ExercisePickerView: View {
         re.routine = routine
         modelContext.insert(re)
         recentlyAdded.insert(exercise.persistentModelID)
+        // Save a shared exercise's demonstration now so it's available during workouts.
+        Task { await PublicExerciseSync.downloadMediaIfNeeded(exercise, ownerID: exerciseOwnerID, context: modelContext) }
     }
 }

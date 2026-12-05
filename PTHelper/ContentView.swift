@@ -26,17 +26,17 @@ struct MainTabView: View {
 
     var body: some View {
         TabView {
-            Tab("Library", systemImage: "books.vertical") {
-                LibraryView()
-            }
-            Tab("Routines", systemImage: "list.bullet.clipboard") {
-                RoutinesView()
-            }
             Tab("Schedule", systemImage: "calendar") {
                 ScheduleView()
             }
             Tab("Progress", systemImage: "chart.line.uptrend.xyaxis") {
                 ActivityView()
+            }
+            Tab("Library", systemImage: "books.vertical") {
+                LibraryView()
+            }
+            Tab("Routines", systemImage: "list.bullet.clipboard") {
+                RoutinesView()
             }
             Tab("Profile", systemImage: "person.circle") {
                 NavigationStack {

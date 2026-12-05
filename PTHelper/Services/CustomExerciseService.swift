@@ -13,6 +13,7 @@ struct CustomExerciseDraft {
     var notes = ""
     var media: ExerciseMedia?
     var generatedAnimation: GeneratedExerciseAnimation?
+    var isPublic = false
 
     init() {}
 
@@ -28,6 +29,7 @@ struct CustomExerciseDraft {
         notes = exercise.notes
         media = exercise.demonstration
         generatedAnimation = exercise.generatedAnimation
+        isPublic = exercise.isPublic
     }
 
     var isValid: Bool {
@@ -47,26 +49,29 @@ struct CustomExerciseDraft {
         exercise.demonstrationFileName = media?.fileName
         exercise.demonstrationKind = media?.kind.rawValue
         exercise.generatedAnimationFileName = generatedAnimation?.fileName
+        exercise.isPublic = isPublic
     }
 }
 
 enum CustomExerciseService {
     enum SaveError: LocalizedError {
-        case missingOwner, notOwner, invalid
+        case missingOwner, notOwner, invalid, cannotShare
         var errorDescription: String? {
             switch self {
             case .missingOwner: return "Reopen the exercise editor from your library and try again."
             case .notOwner: return "Only the person who created this exercise can edit it."
             case .invalid: return "Enter a name and valid exercise targets."
+            case .cannotShare: return "Sign in to an account to share exercises publicly. Guest exercises stay on this device."
             }
         }
     }
 
     @discardableResult
     static func save(_ draft: CustomExerciseDraft, editing existing: Exercise? = nil,
-                     ownerID: UUID?, context: ModelContext) throws -> Exercise {
+                     ownerID: UUID?, canShare: Bool = false, context: ModelContext) throws -> Exercise {
         guard let ownerID else { throw SaveError.missingOwner }
         guard draft.isValid else { throw SaveError.invalid }
+        if draft.isPublic && !canShare { throw SaveError.cannotShare }
         if let existing, !existing.canEdit(as: ownerID) { throw SaveError.notOwner }
         if let media = draft.media {
             let url = try ExerciseMediaStore.shared.url(for: media, viewerID: ownerID)
@@ -82,6 +87,7 @@ enum CustomExerciseService {
             _ = try GeneratedAnimationPayload.decode(Data(contentsOf: url))
         }
         let original = existing.map { CustomExerciseDraft($0) }
+        let wasPublic = existing?.isPublic ?? false
         let exercise = existing ?? Exercise(name: draft.name, category: draft.category.rawValue,
                                             bodyPart: draft.bodyPart.rawValue, isCustom: true)
         if existing == nil {
@@ -91,11 +97,49 @@ enum CustomExerciseService {
         draft.apply(to: exercise)
         do {
             try context.save()
+            // Queue the matching server change only once the local save has succeeded.
+            PublicExerciseSync.recordSave(exercise, wasPublic: wasPublic, ownerID: ownerID)
+            try? context.save()
             return exercise
         } catch {
             if let original { original.apply(to: exercise) }
             else { context.delete(exercise) }
             throw error
         }
+    }
+
+    /// Permanently deletes one of your own custom exercises from this device.
+    /// It's removed from your routines; past workouts keep the exercise's name.
+    /// If it was public it stops being shared, but people who already use it keep their copy.
+    static func delete(_ exercise: Exercise, ownerID: UUID?, context: ModelContext) throws {
+        guard let ownerID else { throw SaveError.missingOwner }
+        guard exercise.canEdit(as: ownerID) else { throw SaveError.notOwner }
+        if let remoteID = exercise.remoteID, exercise.isPublic || exercise.publishedMediaPath != nil {
+            PublicExerciseSync.queueUnpublish(id: remoteID, mediaPath: exercise.publishedMediaPath,
+                                              thumbnailPath: exercise.publishedThumbnailPath, ownerID: ownerID)
+        }
+        for log in exercise.logs { log.exerciseNameSnapshot = exercise.name }
+        let files = [exercise.demonstration, exercise.thumbnail].compactMap { $0 }
+        let animation = exercise.generatedAnimation
+        context.delete(exercise)
+        try context.save()
+        Task {
+            for file in files { await ExerciseMediaStore.shared.remove(file) }
+            if let animation { await GeneratedAnimationStore.shared.remove(animation) }
+        }
+    }
+
+    /// Explains what deleting will do, for the confirmation prompt.
+    static func deletionSummary(_ exercise: Exercise) -> String {
+        var parts = ["This can't be undone."]
+        let routines = Set(exercise.routineExercises.compactMap { $0.routine?.persistentModelID }).count
+        if routines > 0 {
+            parts.append("It will be removed from \(routines) routine\(routines == 1 ? "" : "s").")
+        }
+        if !exercise.logs.isEmpty { parts.append("Your past workouts will still show its name.") }
+        if exercise.isPublic {
+            parts.append("It will stop being shared. People who already added it to a routine keep their copy.")
+        }
+        return parts.joined(separator: " ")
     }
 }

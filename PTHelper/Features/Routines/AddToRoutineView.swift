@@ -78,5 +78,7 @@ struct AddToRoutineView: View {
         re.routine = routine
         modelContext.insert(re)
         addedTo.insert(routine.persistentModelID)
+        // Save a shared exercise's demonstration now so it's available during workouts.
+        Task { await PublicExerciseSync.downloadMediaIfNeeded(exercise, ownerID: exerciseOwnerID, context: modelContext) }
     }
 }

@@ -96,6 +96,52 @@ actor ExerciseMediaStore {
         }
     }
 
+    static let thumbnailPixels = 400
+
+    /// Makes a small JPEG from a photo or the first moment of a video, saved alongside the original.
+    func makeThumbnail(from media: ExerciseMedia) async throws -> ExerciseMedia {
+        let source = try url(for: media, viewerID: media.ownerID)
+        guard FileManager.default.fileExists(atPath: source.path) else { throw MediaError.unavailable }
+        let image: CGImage
+        if media.kind == .video {
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: source))
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: Self.thumbnailPixels, height: Self.thumbnailPixels)
+            image = try await generator.image(at: CMTime(seconds: 0.5, preferredTimescale: 600)).image
+        } else {
+            guard let imageSource = CGImageSourceCreateWithURL(source as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+                  let thumb = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true,
+                      kCGImageSourceCreateThumbnailWithTransform: true,
+                      kCGImageSourceThumbnailMaxPixelSize: Self.thumbnailPixels
+                  ] as CFDictionary) else { throw MediaError.unsupported }
+            image = thumb
+        }
+        let thumbnail = ExerciseMedia(ownerID: media.ownerID, fileName: "\(UUID().uuidString).jpg", kind: .image)
+        let destination = try url(for: thumbnail, viewerID: media.ownerID)
+        guard let output = CGImageDestinationCreateWithURL(destination as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
+        else { throw MediaError.unavailable }
+        CGImageDestinationAddImage(output, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        guard CGImageDestinationFinalize(output) else { throw MediaError.unavailable }
+        #if os(iOS)
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: destination.path)
+        #endif
+        return thumbnail
+    }
+
+    /// Saves a demonstration downloaded for a shared exercise into this account's media folder.
+    func storeDownloaded(_ data: Data, kind: ExerciseMedia.Kind, ownerID: UUID) throws -> ExerciseMedia {
+        guard data.count <= Self.maximumBytes else { throw MediaError.tooLarge }
+        let media = ExerciseMedia(ownerID: ownerID, fileName: "\(UUID().uuidString).\(kind == .video ? "mp4" : "jpg")", kind: kind)
+        let destination = try url(for: media, viewerID: ownerID)
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: destination, options: .atomic)
+        #if os(iOS)
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: destination.path)
+        #endif
+        return media
+    }
+
     func remove(_ media: ExerciseMedia) {
         guard let url = try? url(for: media, viewerID: media.ownerID) else { return }
         try? FileManager.default.removeItem(at: url)

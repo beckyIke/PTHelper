@@ -55,6 +55,34 @@ enum BodyPart: String, Codable, CaseIterable, Identifiable {
     /// Assigned only after the creator approves the video-derived animation.
     var generatedAnimationFileName: String? = nil
 
+    // MARK: Public sharing (see PublicExerciseSync)
+    /// The creator chose to share this exercise with other PTHelper users.
+    var isPublic: Bool = false
+    /// The exercise's ID on the server. Set when first shared, and on copies of other people's exercises.
+    var remoteID: UUID? = nil
+    var remoteVersion: Int = 0
+    /// "publish" while a change is waiting to upload.
+    var pendingSync: String? = nil
+    /// Server path of the demonstration last uploaded for this exercise.
+    var publishedMediaPath: String? = nil
+    /// Why the last upload failed, shown to the creator.
+    var syncError: String? = nil
+    /// Set on read-only copies of someone else's public exercise.
+    var sharedCreatorID: UUID? = nil
+    var sharedCreatorName: String? = nil
+    var sharedMediaPath: String? = nil
+    var sharedMediaKind: String? = nil
+    /// The creator stopped sharing it. Kept only so routines that already use it keep working.
+    var sharedRetired: Bool = false
+    var publishedThumbnailPath: String? = nil
+    var sharedThumbnailPath: String? = nil
+
+    // MARK: Thumbnails
+    /// Small JPEG shown in lists, stored with the account's other media.
+    var thumbnailFileName: String? = nil
+    /// The demonstration file the thumbnail was made from, so a replaced photo or video gets a new one.
+    var thumbnailSourceFileName: String? = nil
+
     @Relationship(deleteRule: .cascade, inverse: \RoutineExercise.exercise)
     var routineExercises: [RoutineExercise] = []
 

@@ -14,6 +14,10 @@ import SwiftData
     /// Optional to preserve existing stores and logs created outside a routine.
     var workoutExerciseIndex: Int? = nil
     var ownerID: UUID? = nil
+    /// The exercise's name, kept when the exercise itself is deleted so history still reads correctly.
+    var exerciseNameSnapshot: String? = nil
+
+    var displayExerciseName: String { exercise?.name ?? exerciseNameSnapshot ?? "Unknown" }
 
     var exercise: Exercise?
     var session: ScheduledSession?

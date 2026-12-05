@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+internal import Auth
 
 @main
 struct PTHelperApp: App {
@@ -38,6 +39,11 @@ struct PTHelperApp: App {
                         await SupabaseExerciseSync.sync(context: ctx)
                         RecurrenceManager.generateUpcomingSessions(context: ctx)
                     }
+                }
+                // Share queued public exercises and fetch other people's, on launch and after signing in.
+                .task(id: authVM.isSignedIn ? authVM.currentUser?.id : nil) {
+                    await PublicExerciseSync.run(ownerID: authVM.isSignedIn ? authVM.currentUser?.id : nil,
+                                                 context: sharedModelContainer.mainContext)
                 }
         }
         .modelContainer(sharedModelContainer)

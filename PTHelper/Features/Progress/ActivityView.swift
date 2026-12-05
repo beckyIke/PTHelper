@@ -21,7 +21,7 @@ struct ActivityView: View {
             logs: allLogs.map { log in
                 LogRecord(
                     completedAt: log.completedAt,
-                    exerciseName: log.exercise?.name ?? "Unknown",
+                    exerciseName: log.displayExerciseName,
                     setsCompleted: log.setsCompleted,
                     repsCompleted: log.repsCompleted,
                     durationSeconds: log.durationSeconds,
@@ -248,7 +248,7 @@ struct ActivityLogRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(log.exercise?.name ?? "Unknown")
+                Text(log.displayExerciseName)
                     .font(.subheadline)
                     .fontWeight(.medium)
                 Spacer()

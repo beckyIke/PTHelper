@@ -19,6 +19,7 @@ struct AddExerciseView: View {
     @State private var importing = false
     @State private var importTask: Task<Void, Never>?
     @State private var errorMessage: String?
+    @State private var saving = false
 
     private var canEdit: Bool { ownerID != nil && (exercise?.canEdit(as: ownerID) ?? true) }
 
@@ -37,7 +38,7 @@ struct AddExerciseView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 if canEdit {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") { save() }.fontWeight(.semibold).disabled(!draft.isValid || importing)
+                        Button("Save") { save() }.fontWeight(.semibold).disabled(!draft.isValid || importing || saving)
                     }
                 }
             }
@@ -89,12 +90,27 @@ struct AddExerciseView: View {
     private var editor: some View {
         Form {
             Section {
-                Label(isGuest ? "On this device" : "Private · Only you", systemImage: isGuest ? "iphone" : "lock.fill")
-                    .foregroundStyle(Color.ptAccent)
+                if isGuest {
+                    Label("On this device", systemImage: "iphone").foregroundStyle(Color.ptAccent)
+                } else {
+                    Toggle(isOn: $draft.isPublic) {
+                        Label(draft.isPublic ? "Public · Anyone signed in" : "Private · Only you",
+                              systemImage: draft.isPublic ? "globe" : "lock.fill")
+                            .foregroundStyle(Color.ptAccent)
+                    }
+                }
+                if let syncError = exercise?.syncError, draft.isPublic {
+                    Label(syncError, systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.orange)
+                }
             } footer: {
-                Text(isGuest
-                     ? "Your exercise and demonstration stay on this device in guest mode. They are not uploaded or synced to an account."
-                     : "Your custom exercise and demonstration are saved on this device for your account.")
+                if isGuest {
+                    Text("Your exercise and demonstration stay on this device in guest mode. They are not uploaded or synced to an account.")
+                } else if draft.isPublic {
+                    Text("Anyone signed in to PTHelper can see and use this exercise, including its photo or video. Anyone shown in your photo or video will be visible to them. Shared videos can be up to 30 seconds, and their sound is removed. If you make it private later, people who already added it to a routine keep their copy.")
+                } else {
+                    Text("Your custom exercise and demonstration are saved on this device for your account and aren't shared.")
+                }
             }
             Section("Exercise Info") {
                 TextField("Name", text: $draft.name)
@@ -140,7 +156,9 @@ struct AddExerciseView: View {
                     }.disabled(importing)
                 }
             } header: { Text("Demonstration") } footer: {
-                Text("Add one image or video, up to 200 MB. Videos can become stick figure animations after you review and approve the movement.")
+                Text(draft.isPublic
+                     ? "Add one image, or a video up to 30 seconds. Videos can become stick figure animations after you review and approve the movement."
+                     : "Add one image or video, up to 200 MB. Videos can become stick figure animations after you review and approve the movement.")
             }
             Section("Targets") {
                 Stepper("Sets: \(draft.sets)", value: $draft.sets, in: 1...20)
@@ -216,16 +234,32 @@ struct AddExerciseView: View {
     }
 
     private func save() {
-        let oldMedia = exercise?.demonstration
-        let oldAnimation = exercise?.generatedAnimation
-        do {
-            try CustomExerciseService.save(draft, editing: exercise, ownerID: ownerID, context: modelContext)
-            saved = true
-            if let oldMedia, oldMedia != draft.media { Task { await ExerciseMediaStore.shared.remove(oldMedia) } }
-            if let oldAnimation, oldAnimation != draft.generatedAnimation {
-                Task { await GeneratedAnimationStore.shared.remove(oldAnimation) }
+        saving = true
+        Task {
+            defer { saving = false }
+            // Check the sharing limit up front rather than failing later in the background.
+            if draft.isPublic, let media = draft.media, media.kind == .video,
+               let url = try? ExerciseMediaStore.shared.url(for: media, viewerID: ownerID),
+               let seconds = await PublicMediaPreparer.videoDuration(url),
+               seconds > PublicExerciseSync.maxVideoSeconds + 0.5 {
+                errorMessage = PublicExerciseSync.SyncError.videoTooLong.localizedDescription
+                return
             }
-            dismiss()
-        } catch { errorMessage = error.localizedDescription }
+            let oldMedia = exercise?.demonstration
+            let oldAnimation = exercise?.generatedAnimation
+            do {
+                try CustomExerciseService.save(draft, editing: exercise, ownerID: ownerID,
+                                               canShare: !isGuest, context: modelContext)
+                saved = true
+                if let oldMedia, oldMedia != draft.media { Task { await ExerciseMediaStore.shared.remove(oldMedia) } }
+                if let oldAnimation, oldAnimation != draft.generatedAnimation {
+                    Task { await GeneratedAnimationStore.shared.remove(oldAnimation) }
+                }
+                let context = modelContext
+                let owner = ownerID
+                Task { await PublicExerciseSync.run(ownerID: owner, context: context) }
+                dismiss()
+            } catch { errorMessage = error.localizedDescription }
+        }
     }
 }

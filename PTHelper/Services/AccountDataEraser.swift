@@ -39,6 +39,7 @@ enum AccountDataEraser {
         }
 
         UserDefaults.standard.removeObject(forKey: "pthelper.reminders.enabled." + ownerID.uuidString)
+        PublicExerciseSync.clearLocalState(ownerID: ownerID)
         try? ClinicalKeychain().remove(key: "pthelper.clinical.auth")
     }
 }

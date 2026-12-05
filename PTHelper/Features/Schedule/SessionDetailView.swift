@@ -157,7 +157,7 @@ private struct SessionLogRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(log.exercise?.name ?? "Unknown")
+            Text(log.displayExerciseName)
                 .font(.ptSerif(.subheadline, weight: .semibold))
             HStack(spacing: 8) {
                 Text(log.resultSummary).font(.caption).foregroundColor(.secondary)

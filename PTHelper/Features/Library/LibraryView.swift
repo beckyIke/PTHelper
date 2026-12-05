@@ -5,11 +5,13 @@ struct LibraryView: View {
     @Environment(\.exerciseOwnerID) private var exerciseOwnerID
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \Exercise.name) private var storedExercises: [Exercise]
-    private var exercises: [Exercise] { storedExercises.filter { $0.isAccessible(to: exerciseOwnerID) } }
+    private var exercises: [Exercise] { storedExercises.filter { $0.isListed(for: exerciseOwnerID) } }
 
     @State private var searchText = ""
     @State private var selectedCategory: ExerciseCategory?
     @State private var showingAddExercise = false
+    @State private var exerciseToDelete: Exercise?
+    @State private var deleteError: String?
 
     var filtered: [Exercise] {
         exercises.filter { ex in
@@ -56,6 +58,11 @@ struct LibraryView: View {
                                 ExerciseRowView(exercise: exercise)
                             }
                             .ptGlassRow()
+                            .swipeActions(edge: .trailing) {
+                                if exercise.canEdit(as: exerciseOwnerID) {
+                                    Button("Delete", systemImage: "trash", role: .destructive) { exerciseToDelete = exercise }
+                                }
+                            }
                         }
                     } header: {
                         PTSectionHeader(category)
@@ -66,6 +73,7 @@ struct LibraryView: View {
             .animation(PTMotion.snappy, value: selectedCategory)
             .ptBackground()
             .searchable(text: $searchText, prompt: "Search exercises or body part")
+            .refreshable { await PublicExerciseSync.run(ownerID: exerciseOwnerID, context: modelContext) }
             .navigationTitle("Exercise Library")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -77,6 +85,24 @@ struct LibraryView: View {
             .sheet(isPresented: $showingAddExercise) {
                 AddExerciseView()
             }
+            .confirmationDialog("Delete \(exerciseToDelete?.name ?? "this exercise")?",
+                                isPresented: Binding(get: { exerciseToDelete != nil }, set: { if !$0 { exerciseToDelete = nil } }),
+                                titleVisibility: .visible) {
+                Button("Delete Exercise", role: .destructive) {
+                    guard let exercise = exerciseToDelete else { return }
+                    exerciseToDelete = nil
+                    do {
+                        try CustomExerciseService.delete(exercise, ownerID: exerciseOwnerID, context: modelContext)
+                        Task { await PublicExerciseSync.run(ownerID: exerciseOwnerID, context: modelContext) }
+                    } catch { deleteError = error.localizedDescription }
+                }
+            } message: {
+                Text(exerciseToDelete.map(CustomExerciseService.deletionSummary) ?? "")
+            }
+            .alert("Couldn’t delete the exercise", isPresented: Binding(
+                get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
+                Button("OK") { deleteError = nil }
+            } message: { Text(deleteError ?? "") }
         }
     }
 }
@@ -99,13 +125,28 @@ struct ExerciseRowView: View {
 
     private var category: ExerciseCategory? { ExerciseCategory(rawValue: exercise.category) }
 
+    private var fallbackIcon: String {
+        let kind = exercise.demonstrationKind ?? exercise.sharedMediaKind
+        return kind == "video" ? "video" : kind == "image" ? "photo" : category?.systemImage ?? "figure.walk"
+    }
+
+    private var privacyIcon: String {
+        if exercise.ownerID == nil { return "person.fill" }
+        if exercise.isSharedCopy || exercise.isPublic { return "globe" }
+        return isGuest ? "iphone" : "lock.fill"
+    }
+
+    private var privacyLabel: String {
+        if exercise.ownerID == nil { return "Custom exercise" }
+        if exercise.isSharedCopy { return "Shared exercise" }
+        if exercise.isPublic { return "Public exercise" }
+        return isGuest ? "Exercise saved on this device" : "Private exercise"
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             if exercise.isCustom {
-                Image(systemName: exercise.demonstrationKind == "video" ? "video" : exercise.demonstrationKind == "image" ? "photo" : category?.systemImage ?? "figure.walk")
-                    .foregroundStyle(Color.ptAccent).frame(width: 48, height: 48)
-                    .background(Color.ptAccent.opacity(0.1), in: RoundedRectangle(cornerRadius: PTRadius.sm))
-                    .accessibilityHidden(true)
+                ExerciseThumbnailView(exercise: exercise, fallbackSystemImage: fallbackIcon)
             } else {
                 ExerciseIconView(exerciseName: exercise.name, fallbackSystemImage: category?.systemImage ?? "figure.walk")
             }
@@ -114,11 +155,15 @@ struct ExerciseRowView: View {
                 Text(exercise.name)
                     .font(.ptSerif(.body))
                 if exercise.isCustom {
-                    Image(systemName: exercise.ownerID == nil ? "person.fill" : isGuest ? "iphone" : "lock.fill")
+                    Image(systemName: privacyIcon)
                         .font(.caption2)
                         .foregroundColor(.ptAccent)
-                        .accessibilityLabel(exercise.ownerID == nil ? "Custom exercise" : isGuest ? "Exercise saved on this device" : "Private exercise")
+                        .accessibilityLabel(privacyLabel)
                 }
+            }
+            if exercise.isSharedCopy {
+                Text("Shared by \(exercise.sharedCreatorName ?? "a PTHelper user")")
+                    .font(.caption).foregroundColor(.secondary)
             }
             HStack(spacing: 4) {
                 Text(exercise.bodyPart)
@@ -131,5 +176,35 @@ struct ExerciseRowView: View {
         }
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// The exercise's photo or video still, or an icon until one is available.
+struct ExerciseThumbnailView: View {
+    @Environment(\.exerciseOwnerID) private var ownerID
+    let exercise: Exercise
+    let fallbackSystemImage: String
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: fallbackSystemImage).foregroundStyle(Color.ptAccent)
+            }
+        }
+        .frame(width: 48, height: 48)
+        .background(Color.ptAccent.opacity(0.1))
+        .clipShape(RoundedRectangle(cornerRadius: PTRadius.sm))
+        .accessibilityHidden(true)
+        .task(id: "\(exercise.demonstrationFileName ?? "")|\(exercise.sharedThumbnailPath ?? "")") {
+            await ExerciseThumbnails.ensure(exercise, ownerID: ownerID)
+        }
+        .task(id: exercise.thumbnailFileName) {
+            guard let thumbnail = exercise.thumbnail,
+                  let url = try? ExerciseMediaStore.shared.url(for: thumbnail, viewerID: ownerID) else { image = nil; return }
+            image = UIImage(contentsOfFile: url.path)
+        }
     }
 }

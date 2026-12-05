@@ -44,7 +44,15 @@ extension Exercise {
     }
 
     func canEdit(as viewerID: UUID?) -> Bool {
-        ExerciseAccessPolicy.canEdit(isCustom: isCustom, ownerID: ownerID, viewerID: viewerID)
+        !isSharedCopy && ExerciseAccessPolicy.canEdit(isCustom: isCustom, ownerID: ownerID, viewerID: viewerID)
+    }
+
+    /// A read-only copy of another person's public exercise.
+    var isSharedCopy: Bool { sharedCreatorID != nil }
+
+    /// Shown in the library and exercise pickers. Retired shared copies stay only inside existing routines.
+    func isListed(for viewerID: UUID?) -> Bool {
+        isAccessible(to: viewerID) && !sharedRetired
     }
 
     var bundledAnimation: ExerciseAnimation? { isCustom ? nil : ExerciseAnimation.named(name) }
@@ -54,6 +62,11 @@ extension Exercise {
     var generatedAnimation: GeneratedExerciseAnimation? {
         guard isCustom, let ownerID, let generatedAnimationFileName else { return nil }
         return GeneratedExerciseAnimation(ownerID: ownerID, fileName: generatedAnimationFileName)
+    }
+
+    var thumbnail: ExerciseMedia? {
+        guard let ownerID, let thumbnailFileName else { return nil }
+        return ExerciseMedia(ownerID: ownerID, fileName: thumbnailFileName, kind: .image)
     }
 
     var demonstration: ExerciseMedia? {
