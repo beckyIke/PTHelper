@@ -65,11 +65,16 @@ struct AuthView: View {
                 .padding(.horizontal, 24)
                 .ptEntrance(index: 2)
 
-                if mode == .signIn {
+                if mode == .signIn && AppFeatures.guestModeEnabled {
                     guestButton
                         .padding(.top, 16)
                         .transition(.blurReplace)
                 }
+
+                Link("Privacy Policy", destination: AppLinks.privacyPolicy)
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .padding(.top, 20)
 
                 Spacer(minLength: 48)
             }

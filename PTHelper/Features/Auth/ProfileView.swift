@@ -60,6 +60,10 @@ struct ProfileView: View {
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 }
+
+                Link("Privacy Policy", destination: AppLinks.privacyPolicy)
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
             }
             .ptEntrance(index: 2)
             Spacer()
@@ -150,6 +154,14 @@ struct ProfileView: View {
                 }
                 .foregroundColor(isSaving ? .secondary : .ptAccent)
                 .disabled(isSaving)
+            }
+            .ptGlassRow()
+
+            // Privacy policy
+            Section {
+                Link(destination: AppLinks.privacyPolicy) {
+                    Label("Privacy Policy", systemImage: "hand.raised")
+                }
             }
             .ptGlassRow()
 
