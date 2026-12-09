@@ -14,7 +14,11 @@ struct ScheduleView: View {
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today)!
         return sessions.filter { !$0.isCompleted && $0.scheduledDate >= today && $0.scheduledDate < tomorrow }
     }
-    private var upcoming: [ScheduledSession] { sessions.filter { !$0.isCompleted } }
+    /// Pending sessions, hiding ones missed by more than a day. Hidden sessions stay stored; they just leave the list.
+    private var upcoming: [ScheduledSession] {
+        let cutoff = Date().addingTimeInterval(-24 * 60 * 60)
+        return sessions.filter { !$0.isCompleted && $0.scheduledDate >= cutoff }
+    }
     private var completed: [ScheduledSession] { sessions.filter { $0.isCompleted }.reversed() }
 
     var body: some View {
