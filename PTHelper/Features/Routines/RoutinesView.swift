@@ -61,7 +61,10 @@ struct RoutinesView: View {
     private func createRoutine() {
         let trimmed = newRoutineName.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
-        modelContext.insert(Routine(name: trimmed))
+        let routine = Routine(name: trimmed)
+        // Sessions and logs inherit this owner. Without it, a routine of built-in exercises is visible to every account.
+        routine.ownerID = exerciseOwnerID
+        modelContext.insert(routine)
         newRoutineName = ""
     }
 
