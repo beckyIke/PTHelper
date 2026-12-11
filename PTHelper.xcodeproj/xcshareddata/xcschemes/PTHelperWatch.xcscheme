@@ -46,7 +46,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A1C0DE000000000000000008"
             BuildableName = "PTHelperWatch.app"
-            BlueprintName = "PTHelperWatch"
             ReferencedContainer = "container:PTHelper.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -63,7 +62,6 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A1C0DE000000000000000008"
             BuildableName = "PTHelperWatch.app"
-            BlueprintName = "PTHelperWatch"
             ReferencedContainer = "container:PTHelper.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

@@ -97,7 +97,7 @@ struct LibraryView: View {
                     } catch { deleteError = error.localizedDescription }
                 }
             } message: {
-                Text(exerciseToDelete.map(CustomExerciseService.deletionSummary) ?? "")
+                Text(exerciseToDelete.map { CustomExerciseService.deletionSummary($0) } ?? "")
             }
             .alert("Couldn’t delete the exercise", isPresented: Binding(
                 get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {

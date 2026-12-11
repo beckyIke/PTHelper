@@ -1,5 +1,6 @@
 import SwiftUI
 internal import Auth
+import SwiftData
 
 struct ProfileView: View {
     @Environment(AuthViewModel.self) private var authVM

@@ -65,20 +65,6 @@ struct ExerciseDetailView: View {
             }
             .ptGlassRow()
 
-            Section {
-                ExerciseTimerView(
-                    targetSeconds: exercise.isTimeBased ? exercise.defaultDurationSeconds : 0
-                )
-                .padding(PTSpacing.md)
-                .frame(maxWidth: .infinity)
-                .ptGlass()
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-            } header: {
-                Text(exercise.isTimeBased ? "Timer (\(exercise.defaultDurationSeconds)s)" : "Stopwatch")
-                    .font(.ptSerif(.subheadline, weight: .semibold))
-            }
-
             if !exercise.exerciseDescription.isEmpty {
                 Section("Instructions") {
                     Text(exercise.exerciseDescription)

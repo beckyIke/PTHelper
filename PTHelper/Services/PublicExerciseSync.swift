@@ -16,12 +16,13 @@ internal import PostgREST
 @MainActor
 enum PublicExerciseSync {
     static let bucket = "exercise-media"
-    static let maxVideoSeconds: Double = 30
-    static let maxUploadBytes = 15 * 1_024 * 1_024
+    // Read by the nonisolated PublicMediaPreparer, so they must not be main-actor isolated.
+    nonisolated static let maxVideoSeconds: Double = 30
+    nonisolated static let maxUploadBytes = 15 * 1_024 * 1_024
     static let publishPending = "publish"
     private static let pageSize = 200
 
-    enum SyncError: LocalizedError {
+    nonisolated enum SyncError: LocalizedError {
         case videoTooLong, mediaTooLarge, mediaUnavailable
         var errorDescription: String? {
             switch self {
