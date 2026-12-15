@@ -1,0 +1,1 @@
+`demonstration.mov` is a generated two-second, 16 × 16 uncompressed QuickTime clip with two solid-color frames. It contains no personal media, audio, or third-party content. It exercises video import and local copying without network or Photos access.

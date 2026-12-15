@@ -1,10 +1,15 @@
 import SwiftUI
 import SwiftData
+internal import Auth
 
 @main
 struct PTHelperApp: App {
+    @State private var authVM = AuthViewModel()
+
     init() {
         applyAppearance()
+        WorkoutReminders.shared.configure(context: sharedModelContainer.mainContext)
+        WatchCompanion.shared.configure(context: sharedModelContainer.mainContext)
     }
 
     var sharedModelContainer: ModelContainer = {
@@ -19,28 +24,26 @@ struct PTHelperApp: App {
         do {
             return try ModelContainer(for: schema)
         } catch {
-            // Schema changed — delete old store and start fresh
-            let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            if let files = try? FileManager.default.contentsOfDirectory(at: appSupport, includingPropertiesForKeys: nil) {
-                for file in files where file.lastPathComponent.contains(".store") {
-                    try? FileManager.default.removeItem(at: file)
-                }
-            }
-            do {
-                return try ModelContainer(for: schema)
-            } catch {
-                fatalError("Could not create ModelContainer: \(error)")
-            }
+            // Never erase a user's routines and history when loading or migrating a store fails.
+            fatalError("Could not open the existing model store: \(error)")
         }
     }()
 
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environment(authVM)
                 .onAppear {
                     let ctx = sharedModelContainer.mainContext
-                    SeedData.seedIfNeeded(context: ctx)
-                    RecurrenceManager.generateUpcomingSessions(context: ctx)
+                    Task {
+                        await SupabaseExerciseSync.sync(context: ctx)
+                        RecurrenceManager.generateUpcomingSessions(context: ctx)
+                    }
+                }
+                // Share queued public exercises and fetch other people's, on launch and after signing in.
+                .task(id: authVM.isSignedIn ? authVM.currentUser?.id : nil) {
+                    await PublicExerciseSync.run(ownerID: authVM.isSignedIn ? authVM.currentUser?.id : nil,
+                                                 context: sharedModelContainer.mainContext)
                 }
         }
         .modelContainer(sharedModelContainer)
@@ -49,17 +52,11 @@ struct PTHelperApp: App {
 
 // MARK: - UIAppearance
 
+/// Serif bar titles on transparent bars, so the system Liquid Glass bars and scroll-edge effects show through.
 private func applyAppearance() {
-    let cream = UIColor(Color.ptBackground)
-    let terracotta = UIColor(Color.ptTerracotta)
-
-    // --- Navigation bar ---
     let navAppearance = UINavigationBarAppearance()
-    navAppearance.configureWithOpaqueBackground()
-    navAppearance.backgroundColor = cream
-    navAppearance.shadowColor = .clear
+    navAppearance.configureWithTransparentBackground()
 
-    // Serif large title
     if let serifDescriptor = UIFont.systemFont(ofSize: 34, weight: .bold)
         .fontDescriptor.withDesign(.serif) {
         navAppearance.largeTitleTextAttributes = [
@@ -67,7 +64,6 @@ private func applyAppearance() {
             .foregroundColor: UIColor.label,
         ]
     }
-    // Serif inline title
     if let serifDescriptor = UIFont.systemFont(ofSize: 17, weight: .semibold)
         .fontDescriptor.withDesign(.serif) {
         navAppearance.titleTextAttributes = [
@@ -79,18 +75,4 @@ private func applyAppearance() {
     UINavigationBar.appearance().standardAppearance   = navAppearance
     UINavigationBar.appearance().scrollEdgeAppearance = navAppearance
     UINavigationBar.appearance().compactAppearance    = navAppearance
-    UINavigationBar.appearance().tintColor = terracotta
-
-    // --- Tab bar ---
-    let tabAppearance = UITabBarAppearance()
-    tabAppearance.configureWithOpaqueBackground()
-    tabAppearance.backgroundColor = cream
-    tabAppearance.shadowColor = .clear
-
-    // Selected item colour
-    tabAppearance.stackedLayoutAppearance.selected.iconColor   = terracotta
-    tabAppearance.stackedLayoutAppearance.selected.titleTextAttributes = [.foregroundColor: terracotta]
-
-    UITabBar.appearance().standardAppearance   = tabAppearance
-    UITabBar.appearance().scrollEdgeAppearance = tabAppearance
 }

@@ -1,0 +1,15 @@
+# Compiled tools and working files
+inspect
+sheet
+overlay
+pose
+render
+frames/
+overlays/
+stills/
+*.mp4
+*.png
+raw.json
+preview
+# Keep the preview executable ignored, but track the reusable preview source directory.
+!preview/
