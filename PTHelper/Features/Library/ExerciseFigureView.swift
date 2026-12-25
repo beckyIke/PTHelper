@@ -15,6 +15,9 @@ struct ExerciseFigureView: View {
 
     var body: some View {
         let renderer = ExerciseFigureRenderer(animation: animation)
+        // Read the clock here, not only inside the timeline's closure. Otherwise SwiftUI doesn't update this view
+        // when `onAppear` starts the clock, and a figure that appears already playing stays frozen.
+        let clock = clock
         TimelineView(.animation(paused: !shouldPlay)) { context in
             let position = reduceMotion
                 ? Double(animation.stillFrame)
@@ -33,9 +36,9 @@ struct ExerciseFigureView: View {
         .accessibilityLabel("Animation showing how to do \(animation.name)")
         .accessibilityValue(animation.cues.map(\.label).joined(separator: ". "))
         .accessibilityAddTraits(.isImage)
-        .onAppear { clock.restart(playing: shouldPlay) }
-        .onChange(of: shouldPlay) { _, playing in clock.setPlaying(playing) }
-        .onChange(of: animation.name) { _, _ in clock.restart(playing: shouldPlay) }
+        .onAppear { self.clock.restart(playing: shouldPlay) }
+        .onChange(of: shouldPlay) { _, playing in self.clock.setPlaying(playing) }
+        .onChange(of: animation.name) { _, _ in self.clock.restart(playing: shouldPlay) }
     }
 }
 

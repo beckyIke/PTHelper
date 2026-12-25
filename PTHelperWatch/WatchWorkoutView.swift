@@ -178,6 +178,8 @@ private struct WatchDemonstrationView: View {
     }
     private func figure(_ animation: ExerciseAnimation) -> some View {
         let renderer = ExerciseFigureRenderer(animation: animation)
+        // Read the clock here so starting it updates this view; see `ExerciseFigureView`.
+        let clock = clock
         return TimelineView(.animation(minimumInterval: 1.0 / 15, paused: !shouldPlay)) { context in
             Canvas { canvas, size in
                 let position = reduceMotion ? Double(animation.stillFrame)
