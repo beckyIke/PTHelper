@@ -121,10 +121,10 @@ extension RoutineExercise {
     var isTimeBased: Bool { durationSeconds > 0 && reps == 0 }
 
     var displayTarget: String {
+        let suffix = perSide ? " each side" : ""
         if isTimeBased {
-            let suffix = perSide ? " each side" : ""
             return "\(sets) × \(durationSeconds)s\(suffix)"
         }
-        return "\(sets) × \(reps) reps"
+        return "\(sets) × \(reps) reps\(suffix)"
     }
 }

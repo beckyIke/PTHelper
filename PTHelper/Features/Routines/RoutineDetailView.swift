@@ -286,10 +286,10 @@ struct EditRoutineExerciseView: View {
                     if routineExercise.isTimeBased {
                         Stepper("Duration: \(routineExercise.durationSeconds)s",
                                 value: $routineExercise.durationSeconds, in: 5...600, step: 5)
-                        Toggle("Each Side", isOn: $routineExercise.perSide)
                     } else {
                         Stepper("Reps: \(routineExercise.reps)", value: $routineExercise.reps, in: 1...100)
                     }
+                    Toggle("Each Side", isOn: $routineExercise.perSide)
                 }
                 Section("Notes") {
                     TextField("Notes (optional)", text: $routineExercise.notes, axis: .vertical)

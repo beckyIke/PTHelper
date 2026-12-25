@@ -61,6 +61,28 @@ struct RoutinePlayerTests {
         #expect(player.results[1].completedSteps == 2)
     }
 
+    @Test func repetitionExercisesRunEachSide() {
+        let item = RoutineExercise(exercise: Exercise(name: "Clamshells", category: "Strength", bodyPart: "Hip"),
+                                   sets: 2, reps: 12)
+        #expect(item.displayTarget == "2 × 12 reps")
+        item.perSide = true
+        #expect(item.displayTarget == "2 × 12 reps each side")
+
+        let plan = WorkoutExercise(id: 0, name: "Clamshells", sets: 2, reps: 12, seconds: 0, perSide: true)
+        var player = RoutinePlayer(exercises: [plan])
+        player.resume()
+        advance(&player, seconds: 3)
+        var titles: [String] = []
+        while !player.finished && titles.count < 10 {
+            titles.append(plan.stepTitle(player.results[0].completedSteps))
+            player.finishRepSet(settings: settings)
+            advance(&player, seconds: settings.setBreak)
+        }
+        #expect(titles == ["Set 1 of 2 · Left side", "Set 1 of 2 · Right side",
+                           "Set 2 of 2 · Left side", "Set 2 of 2 · Right side"])
+        #expect(player.allCompleted)
+    }
+
     @Test func pauseAndRestNeverCreditExerciseTime() {
         var player = RoutinePlayer(exercises: [timed])
         advance(&player, seconds: 20)
