@@ -16,10 +16,6 @@ struct ExerciseDetailView: View {
     @State private var showingDeleteConfirmation = false
     @Environment(\.dismiss) private var dismiss
 
-    var recentLogs: [ExerciseLog] {
-        exercise.logs.filter { $0.isAccessible(to: ownerID) }.sorted { $0.completedAt > $1.completedAt }.prefix(5).map { $0 }
-    }
-
     var body: some View {
         List {
             Section("Demonstration") {
@@ -79,34 +75,6 @@ struct ExerciseDetailView: View {
                     Text(exercise.notes)
                         .font(.body)
                         .foregroundColor(.secondary)
-                }
-                .ptGlassRow()
-            }
-
-            if !recentLogs.isEmpty {
-                Section("Recent History") {
-                    ForEach(recentLogs, id: \.persistentModelID) { log in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(log.completedAt, style: .date)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                Spacer()
-                                if log.painLevel > 0 {
-                                    Label("\(log.painLevel)/10", systemImage: "waveform.path.ecg")
-                                        .font(.caption)
-                                        .foregroundColor(log.painLevel > 5 ? .red : .orange)
-                                }
-                            }
-                            Text(log.resultSummary).font(.subheadline)
-                            if !log.notes.isEmpty {
-                                Text(log.notes)
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
                 }
                 .ptGlassRow()
             }
